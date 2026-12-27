@@ -20,6 +20,8 @@ export DOCKER_CONFIG
 DOCKER_CONFIG=$(mktemp -d)
 trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
 [[ $DOCKERHUB_USERNAME == 0x241 ]]
+notes=$(cd "$DOCKER_CONFIG" && pwd)/release.md
+python3 -B .github/ci/notes.py > "$notes"
 printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin docker.io
 printf '%s' "$GH_TOKEN" | docker login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
 archive=h-script-$version-shared-hosting.tar.gz
@@ -79,4 +81,4 @@ for file in "$archive" release-evidence.tar.gz; do
 done
 sh ci/supply-chain/promote.sh promote "$exact" "$digest" "$version" "${repos[@]}"
 cd artifacts/report-archive
-gh release create "$RELEASE_TAG" --verify-tag --title "H-Script $RELEASE_TAG" --generate-notes "$archive" "$archive.sigstore.json" SHA256SUMS release-evidence.tar.gz release-evidence.tar.gz.sigstore.json
+gh release create "$RELEASE_TAG" --verify-tag --title "H-Script $RELEASE_TAG" --notes-file "$notes" "$archive" "$archive.sigstore.json" SHA256SUMS release-evidence.tar.gz release-evidence.tar.gz.sigstore.json
