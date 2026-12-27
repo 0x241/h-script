@@ -6,6 +6,9 @@ use HScript\Template\View;
 
 require_once('module/auth.php');
 
+// PHP already decoded the outer query parameter. Keep the route's own escapes intact.
+$returnUrl = loginReturnUrl(_IN('URL') ?? _RQ('url'));
+
 try 
 {
 	if (View::sendedForm('', 'return_admin'))
@@ -33,14 +36,15 @@ try
 	}
 
 	if (_uid())
-		goToURL(StringHelper::exValue(moduleToLink('cabinet'), urldecode((string)_RQ('url'))));
+		goToURL(loginDestination($returnUrl));
 
 	if (View::sendedForm('', 'login_frm'))
 	{
 		View::checkFormSecurity('login_frm');
 
-		View::setError($uid = opLoginPrepare(_IN('Login'), _IN('Pass')), 'login_frm');
-		View::setError(opLogin($uid, _IN('URL'), false, false, _IN('Remember')), 'login_frm');
+		$gaCode = !StringHelper::sEmpty(_IN('GA')) ? _IN('GA') : _IN('GACode');
+		View::setError($uid = opLoginPrepare(_IN('Login'), _IN('Pass'), $gaCode), 'login_frm');
+		View::setError(opLogin($uid, $returnUrl, false, false, _IN('Remember')), 'login_frm');
 		View::showInfo('*Error');
 	}
 
@@ -49,7 +53,7 @@ catch (FormAbortException $e)
 {
 }
 
-View::setPage('url', urldecode((string)_RQ('url')));
+View::setPage('url', $returnUrl, 0);
 
 $demoAccessAccount = array();
 if (!empty($_GS['demo']))
@@ -62,7 +66,7 @@ if (!empty($_GS['demo']))
 View::setPage('demo_access_account', $demoAccessAccount, 0);
 
 // External authentication providers may resume the originally requested URL.
-$_SESSION['_go_after_login'] = _RQ('url');
+$_SESSION['_go_after_login'] = $returnUrl;
 
 View::showPage();
 

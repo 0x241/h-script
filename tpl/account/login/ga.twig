@@ -1,0 +1,8 @@
+{% set ga_error = formErrorText(login_form_name, {'GA_wrong': _t({"key": 'auth.error.ga_wrong'})}, true) %}
+<div>
+	<label class="mb-2 block text-sm font-bold text-brand dark:text-gray-300" for="{{ login_form_name }}_GA">{{ _t({"key": 'auth.field.ga_code'}) }}</label>
+	<input name="GA" id="{{ login_form_name }}_GA" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" class="w-full rounded-2xl border border-black/10 bg-white px-5 py-4 font-medium text-brand outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-[#151515] dark:text-white">
+	{% if ga_error %}
+		<p class="mt-2 text-sm font-semibold text-red-500">{{ ga_error }}</p>
+	{% endif %}
+</div>

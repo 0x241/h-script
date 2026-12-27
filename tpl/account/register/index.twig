@@ -9,7 +9,6 @@
 {% set field_password_repeat = _t({"key": 'auth.field.password_repeat', "default": 'Повторите пароль'}) %}
 {% set field_phone = _t({"key": 'auth.field.phone', "default": 'Телефон'}) %}
 {% set field_referrer = _t({"key": 'auth.field.referrer', "default": 'Пригласил'}) %}
-{% set field_invite = _t({"key": 'auth.field.invite_code', "default": 'Инвайт-код'}) %}
 {% set field_secret_question = _t({"key": 'auth.field.secret_question', "default": 'Контрольный вопрос'}) %}
 {% set field_secret_answer = _t({"key": 'auth.field.secret_answer', "default": 'Контрольный ответ'}) %}
 {% set field_agree_prefix = _t({"key": 'auth.field.agree_prefix', "default": 'Я принимаю'}) %}
@@ -24,7 +23,6 @@
 {% set err_pass2 = formErrorText(register_form_name, {'pass_not_equal': _t({"key": 'auth.error.pass_not_equal', "default": 'пароли не совпадают'})}, true) %}
 {% set err_tel = formErrorText(register_form_name, {'tel_wrong': _t({"key": 'auth.error.tel_wrong', "default": 'телефон указан неверно'})}, true) %}
 {% set err_ref = formErrorText(register_form_name, {'ref_empty': _t({"key": 'auth.error.ref_empty', "login": txt_login, "default": 'укажите пригласившего'}), 'ref_not_found': _t({"key": 'auth.error.ref_not_found', "login": txt_login, "default": 'пригласивший не найден'})}, true) %}
-{% set err_invite = formErrorText(register_form_name, {'inv_empty': _t({"key": 'auth.error.inv_empty', "default": 'укажите инвайт-код'}), 'inv_not_found': _t({"key": 'auth.error.inv_not_found', "default": 'инвайт-код не найден'}), 'inv_used': _t({"key": 'auth.error.inv_used', "default": 'инвайт-код уже использован'})}, true) %}
 {% set err_secq = formErrorText(register_form_name, {'secq_empty': _t({"key": 'auth.error.secq_empty', "default": 'укажите контрольный вопрос'}), 'secq_short': _t({"key": 'auth.error.secq_short', "min": _cfg.Sec_MinSQA, "default": 'контрольный вопрос слишком короткий'})}, true) %}
 {% set err_seca = formErrorText(register_form_name, {'seca_empty': _t({"key": 'auth.error.seca_empty', "default": 'укажите контрольный ответ'}), 'seca_short': _t({"key": 'auth.error.seca_short', "min": _cfg.Sec_MinSQA, "default": 'контрольный ответ слишком короткий'}), 'seqa_equal_secq': _t({"key": 'auth.error.seqa_equal_secq', "default": 'ответ не должен совпадать с вопросом'})}, true) %}
 {% set err_agree = formErrorText(register_form_name, {'must_agree': _t({"key": 'auth.error.must_agree', "default": 'необходимо согласиться с правилами'})}, true) %}
@@ -49,7 +47,9 @@
 
 		<div class="mx-auto my-auto w-full max-w-md">
 			<h1 class="mb-2 text-3xl font-bold text-brand dark:text-white">{{ _t({"key": 'auth.register.title', "default": 'Создать аккаунт'}) }}</h1>
-			<p class="mb-8 text-textDim dark:text-gray-400">{{ _t({"key": 'auth.register.text', "default": 'Заполните форму ниже, чтобы начать инвестировать.'}) }}</p>
+			{% if _cfg.Account_RegMode not in [0, 3] %}
+				<p class="mb-8 text-textDim dark:text-gray-400">{{ _t({"key": 'auth.register.text', "default": 'Заполните форму ниже, чтобы начать инвестировать.'}) }}</p>
+			{% endif %}
 
 			{% if demo %}
 				<div class="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
@@ -76,7 +76,7 @@
 					<p class="mt-1 text-sm">{{ _t({"key": 'auth.register.need_confirm_sms.text', "default": 'Для завершения регистрации подтвердите ваш номер телефона.'}) }}</p>
 					<a href="{{ _link('confirm', false, 0) }}" class="mt-4 inline-flex rounded-full bg-amber-500 px-5 py-2 text-sm font-bold text-white">{{ _t({"key": 'auth.confirm_code', "default": 'Введите код подтверждения'}) }}</a>
 				</div>
-			{% elseif _cfg.Account_RegMode == 0 %}
+			{% elseif _cfg.Account_RegMode in [0, 3] %}
 				<div class="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-900 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-100">
 					<div class="text-lg font-bold">{{ _t({"key": 'auth.register.closed.title', "default": 'Регистрация приостановлена'}) }}</div>
 					<p class="mt-1 text-sm">{{ _t({"key": 'auth.register.closed.text', "default": 'В настоящее время регистрация новых пользователей временно закрыта.'}) }}</p>
@@ -87,11 +87,6 @@
 						<div class="font-bold">{{ _t({"key": 'auth.register.invite_only.title', "default": 'Закрытый клуб'}) }}</div>
 						<div class="text-sm">{{ _t({"key": 'auth.register.invite_only.text', "default": 'Регистрация возможна только по приглашению действующего участника.'}) }}</div>
 					</div>
-				{% elseif _cfg.Account_RegMode == 3 %}
-					<div class="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-						<div class="font-bold">{{ _t({"key": 'auth.register.invite_code.title', "default": 'Инвайт-код'}) }}</div>
-						<div class="text-sm">{{ _t({"key": 'auth.register.invite_code.text', "default": 'Регистрация возможна только по секретному коду приглашения.'}) }}</div>
-					</div>
 				{% endif %}
 
 				{% if err_multi_reg %}
@@ -99,7 +94,7 @@
 				{% endif %}
 
 				<form method="post" action="{{ _link('account/register', false, 0) }}" name="{{ register_form_name }}" class="space-y-4">
-					{{ _getFormSecurity({"form": register_form_name}) }}
+					{{ _getFormSecurity({"form": register_form_name, "captcha": _cfg.Account_RegCaptcha}) }}
 					{% if _cfg.Account_UseName == 1 %}
 						<div>
 							<label class="mb-2 block text-sm font-bold text-brand dark:text-gray-300" for="{{ register_form_name }}_aName">{{ field_name }}</label>
@@ -116,7 +111,7 @@
 								{% if err_login %}<p class="mt-2 text-sm font-semibold text-red-500">{{ err_login }}</p>{% endif %}
 							</div>
 						{% endif %}
-						{% if (_cfg.Account_RegMode != 3) and _cfg.Ref_Word %}
+						{% if _cfg.Ref_Word %}
 							<div>
 								<label class="mb-2 block text-sm font-bold text-brand dark:text-gray-300" for="{{ register_form_name }}_uRef">{{ field_referrer }}</label>
 								<input name="uRef" id="{{ register_form_name }}_uRef" value="{% if isset_IN('uRef') %}{{ _IN('uRef') }}{% else %}{{ _SESSION._ref }}{% endif %}" type="text" placeholder="{{ _t({"key": 'auth.placeholder.referrer', "default": 'admin'}) }}" class="w-full rounded-2xl border border-black/10 bg-white px-5 py-4 font-medium text-brand outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:cursor-not-allowed disabled:opacity-70 dark:border-white/10 dark:bg-[#151515] dark:text-white dark:placeholder:text-gray-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20" {% if valid_ref %}readonly{% endif %}>
@@ -149,14 +144,6 @@
 							<label class="mb-2 block text-sm font-bold text-brand dark:text-gray-300" for="{{ register_form_name }}_aTel">{{ field_phone }}</label>
 							<input name="aTel" id="{{ register_form_name }}_aTel" value="{% if isset_IN('aTel') %}{{ _IN('aTel') }}{% endif %}" type="tel" placeholder="+7 900 000-00-00" class="w-full rounded-2xl border border-black/10 bg-white px-5 py-4 font-medium text-brand outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-[#151515] dark:text-white dark:placeholder:text-gray-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20">
 							{% if err_tel %}<p class="mt-2 text-sm font-semibold text-red-500">{{ err_tel }}</p>{% endif %}
-						</div>
-					{% endif %}
-
-					{% if _cfg.Account_RegMode == 3 %}
-						<div>
-							<label class="mb-2 block text-sm font-bold text-brand dark:text-gray-300" for="{{ register_form_name }}_Invite">{{ field_invite }}</label>
-							<input name="Invite" id="{{ register_form_name }}_Invite" value="{% if isset_IN('Invite') %}{{ _IN('Invite') }}{% endif %}" type="text" placeholder="INVITE-2026" class="w-full rounded-2xl border border-black/10 bg-white px-5 py-4 font-medium text-brand outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-white/10 dark:bg-[#151515] dark:text-white dark:placeholder:text-gray-500 dark:focus:border-blue-500 dark:focus:ring-blue-500/20">
-							{% if err_invite %}<p class="mt-2 text-sm font-semibold text-red-500">{{ err_invite }}</p>{% endif %}
 						</div>
 					{% endif %}
 
