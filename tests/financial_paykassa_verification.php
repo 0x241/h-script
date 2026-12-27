@@ -31,6 +31,7 @@ final class VerificationPaykassa extends Paykassa
         if (!$create) {
             file_put_contents(self::$wire,"confirm:$id\n",FILE_APPEND|LOCK_EX);
             usleep(100000); // Let concurrent first requests exercise the in-flight reservation.
+            if (self::$mutation==='transport') throw new RuntimeException('paykassa_confirmation_unavailable');
         }
         $asset=['PKB'=>'BTC','PKE'=>'ETH','PKL'=>'LTC'][$this->id];
         $system=['PKB'=>'BitCoin','PKE'=>'Ethereum','PKL'=>'Litecoin'][$this->id];
@@ -227,30 +228,41 @@ try {
     $output=stream_get_contents($pipes[1]); $error=stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);
     financialAssert(proc_close($process)===0 && json_decode($output,true,32,JSON_THROW_ON_ERROR)===['settled'=>true],'Fresh process exact retry succeeds: '.$error);
     financialAssert(verificationCalls()===1 && verificationMoney()===$before,'Fresh process cache replay preserves one effect and zero IO');
-    // Unverified failed provider checks release order lease and do not exhaust merchant budget.
+    // A provider refusal releases the lease and keeps the per-order cooldown.
     verificationSetup(); $id=verificationInvoice();
     $verificationTime=intdiv(time(),60)*60+59;
     $failed=verificationCallback($id,'forged');
     financialAssert($failed['outcome']==='authentication_failed' && $failed['reason']==='paykassa_confirmation_failed','Forged token rejected by provider');
     $orderData=json_decode(financialValue("SELECT ikResponse FROM IdempotencyKeys WHERE ikNamespace='verification:paykassa:order' AND ikOperationID=$id"),true,32,JSON_THROW_ON_ERROR);
-    financialAssert($orderData['inflight']===false && $orderData['last']===0,'Failed provider check releases inflight order lease and restores cooldown');
-    // Legitimate confirmation for the same order succeeds immediately without lease or cooldown block.
+    financialAssert($orderData['inflight']===false && $orderData['last']===$verificationTime,'Provider refusal releases the lease and retains the request timestamp');
+    $verificationTime+=PaykassaVerification::COOLDOWN-1;
+    verificationReject(fn()=>verificationCallback($id,'good'),'paykassa_verification_throttled');
+    financialAssert(verificationCalls()===1,'Cooldown blocks a same-order retry after the merchant window rolls over');
+    ++$verificationTime;
     $verified=verificationCallback($id,'good');
-    financialAssert($verified['outcome']==='verified' && $verified['correct'],'Legitimate confirmation succeeds after forged attempt');
+    financialAssert($verified['outcome']==='verified' && $verified['correct'],'Same-order retry succeeds when cooldown expires');
     financialAssert(verificationCalls()===2,'Legitimate confirmation performed remote verification');
 
-    verificationSetup(); $ids=[];
-    for($i=0;$i<10;++$i) {
-        $ids[]=verificationInvoice();
-        $failed=verificationCallback($ids[$i],'forged');
+    // Refusals and uncertain requests both consume the merchant budget.
+    verificationSetup();
+    $verificationTime=intdiv(time(),60)*60+59;
+    for($i=0;$i<9;++$i) {
+        $failed=verificationCallback(verificationInvoice(),'forged');
         financialAssert($failed['outcome']==='authentication_failed','Provider refused this verification');
     }
-    // 10 failed unverified attempts must not exhaust the merchant budget for legitimate confirmations.
+    $uncertainId=verificationInvoice();
+    VerificationPaykassa::$mutation='transport';
+    verificationReject(fn()=>verificationCallback($uncertainId),'paykassa_confirmation_unavailable');
+    VerificationPaykassa::$mutation='';
     $merchant=json_decode(financialValue("SELECT ikResponse FROM IdempotencyKeys WHERE ikNamespace='verification:paykassa:merchant'"),true,32,JSON_THROW_ON_ERROR);
-    financialAssert($merchant['count']===0 && $merchant['window']===intdiv($verificationTime,60)*60,'Failed verifications release the same window budget');
+    financialAssert($merchant['count']===10 && $merchant['window']===$verificationTime-59,'Failed and uncertain verifications consume all ten requests in the current window');
     $targetId=verificationInvoice();
+    verificationReject(fn()=>verificationCallback($targetId,'good'),'paykassa_verification_throttled');
+    financialAssert(verificationCalls()===10,'Exhausted merchant budget blocks a fresh order before remote verification');
+    ++$verificationTime;
     $verified=verificationCallback($targetId,'good');
-    financialAssert($verified['outcome']==='verified' && $verified['correct'],'Legitimate confirmation succeeds after 10 failed unverified attempts');
+    financialAssert($verified['outcome']==='verified' && $verified['correct'] && verificationCalls()===11,'Merchant budget renews in the next minute');
+    unset($verificationTime);
 
     echo 'Financial Paykassa verification passed ('.$assertions." checks, 12 concurrent workers).\n";
 } finally { unlink(VerificationPaykassa::$wire); }

@@ -32,6 +32,7 @@ docker create --pull=never --name "$application" --network "$name" --network-ali
     --env TELEMETRY_ENDPOINT=http://127.0.0.1:9/api/v1/installations --env INSTALL_TELEMETRY_STATS=0 \
     -v "$root/src:/var/www/html/src:ro" -v "$root/lib:/var/www/html/lib:ro" \
     -v "$root/module/auth.php:/var/www/html/module/auth.php:ro" \
+    -v "$root/module/captcha:/var/www/html/module/captcha:ro" \
     -v "$root/module/account:/var/www/html/module/account:ro" -v "$root/tpl:/var/www/html/tpl:ro" \
     -v "$root/lang:/var/www/html/lang:ro" -v "$root/tests:/var/www/html/tests:ro" "$1" -eu -c '
         php tests/admin_user_status.php
