@@ -7,8 +7,7 @@ async function waitForPageAssets(page) {
   await page.evaluate(async () => { await document.fonts.ready; });
 }
 
-async function enforceCandidate(page, violations) {
-  let promoted = 0;
+function observePolicy(page, violations) {
   const appOrigin = new URL(process.env.CSP_TEST_BASE_URL || 'http://hs.local').origin;
   page.on('console', message => {
     if (/content security policy|content-security-policy|refused to (load|execute|apply)/i.test(message.text()))
@@ -20,6 +19,12 @@ async function enforceCandidate(page, violations) {
     if (new URL(request.url()).origin === appOrigin || /blocked.by.csp|content.security.policy/i.test(reason))
       violations.push(`${request.url()}: ${reason}`);
   });
+}
+
+async function enforceCandidate(page, violations, observe = true) {
+  if (observe) observePolicy(page, violations);
+  const appOrigin = new URL(process.env.CSP_TEST_BASE_URL || 'http://hs.local').origin;
+  let promoted = 0;
   await page.route('**/*', async route => {
     const request = route.request();
     if (new URL(request.url()).origin !== appOrigin || request.method() !== 'GET')
@@ -205,28 +210,28 @@ test('mail preview HTTP policies and localized iframe with both CSP policies', a
   const frame = iframe.contentFrame();
   const russian = 'Подтверждение входа в аккаунт';
   const english = 'Confirm account sign-in';
-  await page.goto(mailSettings);
-  await iframe.scrollIntoViewIfNeeded();
-  await expect(frame.locator('.hs-title')).toBeVisible();
-  for (const [language, subject] of [['ru', russian], ['en', english], ['de', english], ['es', english], ['fr', english]]) {
-    const response = page.waitForResponse(candidate => candidate.url() === `${baseURL}${previewPath(language)}`);
-    await page.locator(`#email-preview a[target="email-preview-frame"][href="${previewPath(language)}"]`).click();
-    expect((await response).status()).toBe(200);
-    // Several locales use the same fallback. Check that the frame navigated too.
-    await expect.poll(() => page.frames().find(f => f.name() === 'email-preview-frame')?.url())
-      .toBe(baseURL + previewPath(language));
-    await expect(frame.locator('.hs-title')).toHaveText(subject);
-    await expect(frame.locator('.hs-message b')).toHaveCSS('display', 'inline-block');
-  }
-
-  await waitForPageAssets(page);
   const violations = [];
-  const promoted = await enforceCandidate(page, violations);
-  await page.goto(mailSettings);
-  await iframe.scrollIntoViewIfNeeded();
-  await expect(frame.locator('.hs-message b')).toHaveCSS('display', 'inline-block');
-  await expect(frame.locator('body')).toHaveCSS('background-color', 'rgb(238, 242, 247)');
-  expect(promoted()).toBeGreaterThanOrEqual(2);
+  observePolicy(page, violations);
+  for (const mode of ['normal', 'enforce-report-only']) {
+    const promoted = mode === 'normal' ? null : await enforceCandidate(page, violations, false);
+    await page.goto(mailSettings);
+    await iframe.scrollIntoViewIfNeeded();
+    await expect(frame.locator('.hs-title')).toBeVisible();
+    for (const [language, subject] of [['ru', russian], ['en', english], ['de', english], ['es', english], ['fr', english]]) {
+      const response = page.waitForResponse(candidate => candidate.url() === `${baseURL}${previewPath(language)}`);
+      await page.locator(`#email-preview a[target="email-preview-frame"][href="${previewPath(language)}"]`).click();
+      expect((await response).status()).toBe(200);
+      // Several locales use the same fallback. Check that the frame navigated too.
+      await expect.poll(() => page.frames().find(f => f.name() === 'email-preview-frame')?.url())
+        .toBe(baseURL + previewPath(language));
+      await expect(frame.locator('.hs-title')).toHaveText(subject);
+      await expect(frame.locator('.hs-title')).toBeVisible();
+      await expect(frame.locator('.hs-message b')).toHaveCSS('display', 'inline-block');
+    }
+    await waitForPageAssets(page);
+    await expect(frame.locator('body')).toHaveCSS('background-color', 'rgb(238, 242, 247)');
+    if (promoted) expect(promoted()).toBeGreaterThanOrEqual(7);
+  }
   // Firefox reports precedence of the two verified headers as a warning.
   // Keep every actual enforcement and report-only event, even on Firefox.
   const precedence = '[JavaScript Warning: "Content-Security-Policy: Ignoring ‘x-frame-options’ because of ‘frame-ancestors’ directive."]';
