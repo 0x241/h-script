@@ -20,6 +20,13 @@ namespace {
         foreach ($pdo->query('SELECT Module,Prop,Val FROM Cfg')->fetchAll() as $row)
             $_cfg[($row['Module']!==''?$row['Module'].'_':'').$row['Prop']]=$row['Val'];
         if ($argv[1] === '--setup') {
+            $directory = '/var/www/html/.cfg/security';
+            if (!is_dir($directory)) mkdir($directory,0700,true);
+            if (!chown($directory,'www-data')) throw new \RuntimeException('Synthetic IP cache directory owner mismatch');
+            \HScript\Backup\PrivateJsonFile::write($directory.'/notification-ips.json',[
+                'format'=>1,'providers'=>['PAYKASSA'=>['verified_at'=>time(),'attempted_at'=>time(),'ips'=>['138.68.137.53']]],
+            ]);
+            chown($directory.'/notification-ips.json','www-data');
             $stamp = time();
             $db->insert('Currs',['cID'=>5,'cDisabled'=>0,'cHidden'=>0,'cCID'=>'PKB','cName'=>'Synthetic Paykassa Bitcoin',
                 'cCurrID'=>'BTC','cNumDec'=>6,'cMTS'=>timeToStamp($stamp),'cCASHINMode'=>2,
@@ -77,7 +84,7 @@ namespace {
             || $form['paykassa_hash']!==hash('sha256',$expectedHash)
             || $form['paykassa_invoice']!==(string)(579000+$o['oID']) || $form['paykassa_tag']!==''
             || $form['paykassa_address']!=='bc1qsyntheticinvoice'.str_pad((string)$o['oID'],8,'0',STR_PAD_LEFT).'receiverabcdef1234'
-            || array_intersect_key($form,array_flip(['url','get','hash']))!==['url'=>'https://crypto.paykassa.pro/sci/index.php?hash='.$expectedHash,'get'=>true,'hash'=>$expectedHash])
+            || array_intersect_key($form,array_flip(['url','get','hash']))!==['url'=>'https://pay.paykassa.pro/sci/index.php?hash='.$expectedHash,'get'=>true,'hash'=>$expectedHash])
             throw new \RuntimeException('HTTP saved invoice proof mismatch');
         foreach (['paykassa_','synthetic-paykassa-sci-secret',$form['paykassa_address'],$expectedHash] as $private)
             if (str_contains($o['oParams'],$private)) throw new \RuntimeException('HTTP stored invoice plaintext leak');
@@ -131,6 +138,10 @@ namespace {
         http_response_code(404); exit;
     }
     require '/fixture/gateway_http_audit_prepend.php';
+    // Only this external mount, private-network peer and explicit fixture may
+    // simulate provider source addresses; production has no bypass switch.
+    if (str_starts_with($_SERVER['REQUEST_URI'] ?? '', '/balance/status'))
+        $_SERVER['REMOTE_ADDR'] = ($_SERVER['HTTP_X_FIXTURE_SOURCE'] ?? '') === 'denied' ? '8.8.8.8' : '138.68.137.53';
 }
 
 namespace HScript\Payment {
@@ -162,8 +173,8 @@ namespace HScript\Payment {
         $address='bc1qsyntheticinvoice'.str_pad($id,8,'0',STR_PAD_LEFT).'receiverabcdef1234';
         $hash='fixture_paykassa_'.$id;
         if ($func==='sci_create_order_get_data') {
-            $data=['invoice'=>(string)(579000+(int)$id),'order_id'=>$id,'wallet'=>$address,'amount'=>'1.23000000',
-                'system'=>'BitCoin','currency'=>'BTC','url'=>'https://crypto.paykassa.pro/sci/index.php?hash='.$hash,'tag'=>false];
+            $data=['invoice'=>(string)(579000+(int)$id),'order_id'=>$id,'wallet'=>$address,'amount'=>'0.00000000000000000000',
+                'system'=>'BitCoin','currency'=>'BTC','url'=>'https://pay.paykassa.pro/sci/index.php?hash='.$hash,'tag'=>false];
         } else {
             $data=['shop_id'=>'122','order_id'=>$id,'transaction'=>(string)(579000+(int)$id),'amount'=>'1.23000000',
                 'currency'=>'BTC','system'=>'BitCoin','address'=>$address,'tag'=>false,'hash'=>$hash,'partial'=>'no'];

@@ -134,7 +134,7 @@ final class MysqldumpBackupAdapter implements DatabaseBackupAdapter
 		$configured = trim((string)(getenv('BACKUP_MYSQLDUMP_PATH') ?: ''));
 		$candidates = $configured !== ''
 			? array($configured)
-			: array('/usr/bin/mysqldump', '/usr/local/bin/mysqldump', '/usr/bin/mariadb-dump', '/usr/local/bin/mariadb-dump');
+			: array('/usr/bin/mariadb-dump', '/usr/local/bin/mariadb-dump', '/usr/bin/mysqldump', '/usr/local/bin/mysqldump');
 		foreach ($candidates as $candidate)
 			if (str_starts_with($candidate, '/') && is_file($candidate) && is_executable($candidate))
 				return $candidate;

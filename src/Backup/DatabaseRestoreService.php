@@ -236,7 +236,7 @@ final class DatabaseRestoreService
 	private function findMysqlBinary(): ?string
 	{
 		$configured = trim((string)(getenv('BACKUP_MYSQL_PATH') ?: ''));
-		$candidates = $configured !== '' ? array($configured) : array('/usr/bin/mysql', '/usr/local/bin/mysql', '/usr/bin/mariadb', '/usr/local/bin/mariadb');
+		$candidates = $configured !== '' ? array($configured) : array('/usr/bin/mariadb', '/usr/local/bin/mariadb', '/usr/bin/mysql', '/usr/local/bin/mysql');
 		foreach ($candidates as $candidate)
 			if (str_starts_with($candidate, '/') && is_file($candidate) && is_executable($candidate))
 				return $candidate;

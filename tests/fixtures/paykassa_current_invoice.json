@@ -1,0 +1,17 @@
+{
+  "provenance": "Sanitized shape observed in an authorized unpaid SCI diagnostic on 2026-10-28. Amount and field types retain the observed contract; IDs, address and checkout hash are synthetic. No payment was made.",
+  "data": {
+    "invoice": 579208,
+    "invoice_id": "579208",
+    "order_id": "42",
+    "wallet": "bc1qsyntheticinvoice42receiverabcdef1234",
+    "amount": "0.00000000000000000000",
+    "system": "BitCoin",
+    "currency": "BTC",
+    "url": "https://pay.paykassa.pro/sci/index.php?hash=fixture_paykassa_current_42",
+    "tag": "",
+    "is_tag": false,
+    "tag_name": "",
+    "partial": "no"
+  }
+}

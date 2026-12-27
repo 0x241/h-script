@@ -31,10 +31,10 @@ final class VerificationPaykassa extends Paykassa
         $hash='verification_invoice_'.$id;
         $address='syntheticOriginalAddress'.str_pad((string)$id,12,'0',STR_PAD_LEFT);
         $data=$create ? ['invoice'=>(string)(500000+$id),'order_id'=>(string)$id,'wallet'=>$address,
-            'amount'=>'100.000000','currency'=>$asset,'system'=>$system,
-            'url'=>'https://crypto.paykassa.pro/sci/index.php?hash='.$hash,'tag'=>false]
+            'amount'=>'0.00000000000000000000','currency'=>$asset,'system'=>$system,
+            'url'=>'https://pay.paykassa.pro/sci/index.php?hash='.$hash,'tag'=>false]
             : ['shop_id'=>'122','order_id'=>(string)$id,'transaction'=>(string)(500000+$id),
-                'amount'=>'100.000000','currency'=>$asset,'system'=>$system,'address'=>$address,
+                'amount'=>'100.00000000000000000000','currency'=>$asset,'system'=>$system,'address'=>$address,
                 'tag'=>false,'hash'=>$hash,'partial'=>'no'];
         if (!$create && self::$mutation==='amount') $data['amount']='99.000000';
         if (!$create && self::$mutation==='configuration') verificationConfig(['key'=>'changed-after-remote']);

@@ -5,7 +5,7 @@
   "license": "MIT",
   "require": {
     "php": "^8.2",
-    "phpmailer/phpmailer": "^6.0",
+    "phpmailer/phpmailer": "^7.0",
     "endroid/qr-code": "^5.0",
     "twig/twig": "^3.0",
     "pawpayments/sdk": "^2.0.1",

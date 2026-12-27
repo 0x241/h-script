@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const artifact='/tmp/paykassa-http-original.json';
 const token='hs_'+'1'.repeat(64);
 const body=(id,kind='good',change={})=>new URLSearchParams({private_hash:`fixture-${id}-${kind}`,system:'BitCoin',currency:'BTC',order_id:String(id),...change}).toString();
-const send=(request,raw,route='/balance/status')=>request.post(route,{data:raw,headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+const send=(request,raw,route='/balance/status')=>request.post(route,{data:raw,headers:{'Content-Type':'application/x-www-form-urlencoded','Cookie':''}});
 const reject=async(request,raw,status,route)=>{
   const response=await send(request,raw,route);
   expect(response.status(),await response.text()).toBe(status);
@@ -28,11 +28,14 @@ test('preconfirmation: actual deposit/pay POST saves one protected invoice and r
   const context=page.context();
   let providerNavigations=0;
   await context.route('**/*',async route=>new URL(route.request().url()).hostname==='fixture.invalid'?route.continue():route.abort());
-  await context.route('https://crypto.paykassa.pro/**',async route=>{providerNavigations++;await route.fulfill({status:200,contentType:'text/html',body:'<p>Isolated payment form intercepted</p>'});});
+  await context.route('https://pay.paykassa.pro/**',async route=>{providerNavigations++;await route.fulfill({status:200,contentType:'text/html',body:'<p>Isolated payment form intercepted</p>'});});
   await page.goto('/login');
   const login=page.locator('form[name="login_frm"]');
   await login.locator('[name="Login"]').fill('financial-user'); await login.locator('[name="Pass"]').fill('synthetic-financial-password');
   await login.locator('button[type="submit"]').click(); await expect(page).toHaveURL(/\/cabinet/);
+  const denied=await request.post('/balance/status',{data:body(id),headers:{'Content-Type':'application/x-www-form-urlencoded','Cookie':'','X-Fixture-Source':'denied','X-Forwarded-For':'138.68.137.53','CF-Connecting-IP':'138.68.137.53'}});
+  expect(denied.status(),JSON.stringify({url:denied.url(),body:(await denied.text()).slice(0,180)})).toBe(403);
+  expect(await denied.text()).toBe('Callback forbidden');
   const operation='/operation?id='+id;
   await page.goto(operation);
   const pay=page.locator('form#deposit-payment-form');
@@ -48,13 +51,13 @@ test('preconfirmation: actual deposit/pay POST saves one protected invoice and r
   await expect.poll(()=>providerNavigations).toBe(1);
   // A routed request is observed before its navigation commits. Wait for the
   // intercepted checkout document before using its JavaScript context.
-  await expect(page).toHaveURL(`https://crypto.paykassa.pro/sci/index.php?hash=fixture_paykassa_${id}`);
+  await expect(page).toHaveURL(`https://pay.paykassa.pro/sci/index.php?hash=fixture_paykassa_${id}`);
   await expect(page.getByText('Isolated payment form intercepted',{exact:true})).toBeVisible();
   const formData=await page.evaluate(html=>{
     const document=new DOMParser().parseFromString(html,'text/html');const form=document.querySelector('form[name="pay_form"]');
     return form?{method:form.method,action:form.action,fields:Object.fromEntries(new FormData(form))}:null;
   },html);
-  expect(formData).toEqual({method:'get',action:`https://crypto.paykassa.pro/sci/index.php?hash=fixture_paykassa_${id}`,fields:{hash:`fixture_paykassa_${id}`}});
+  expect(formData).toEqual({method:'get',action:`https://pay.paykassa.pro/sci/index.php?hash=fixture_paykassa_${id}`,fields:{hash:`fixture_paykassa_${id}`}});
   for(const privateField of ['paykassa_merchant_id','paykassa_invoice','paykassa_address','paykassa_hash','psysorder','synthetic-paykassa-sci-secret']) expect(html).not.toContain(privateField);
   const retry=await page.request.post(operation,{form:fields}); expect(retry.status()).toBe(200);
   expect(await retry.text()).toContain(`name="hash" value="fixture_paykassa_${id}"`);

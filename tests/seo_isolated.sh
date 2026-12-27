@@ -110,7 +110,7 @@ CONF
 docker cp "$temporary/tls.crt" "$app:/tmp/seo-fixture.crt"
 docker create --name "$proxy" --network "$name" --network-alias seo-fixture.invalid \
     -v "$temporary:/fixture:ro" -v "$temporary/nginx.conf:/etc/nginx/nginx.conf:ro" \
-    nginx:1.29.1-alpine >/dev/null
+    nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce >/dev/null
 proxy_created=1
 docker start "$proxy" >/dev/null
 attempt=0

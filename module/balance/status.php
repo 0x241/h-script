@@ -40,6 +40,13 @@ try {
         CallbackAudit::record('unknown', $fingerprint, 'unsupported', 'gateway_unknown');
         http_response_code(400); exit('Unknown callback');
     }
+    if ($paymentManager->gateway($psys) instanceof HScript\Payment\Gateways\Paykassa) {
+        $lists = new HScript\Payment\NotificationIpLists(dirname(__DIR__, 2) . '/.cfg/security');
+        if (!$lists->allows('PAYKASSA', $_SERVER)) {
+            CallbackAudit::record($psys, $fingerprint, 'authentication_failed', 'notification_ip_denied');
+            http_response_code(403); exit('Callback forbidden');
+        }
+    }
     $request = $_IN;
     $request['_raw_body'] = $rawBody;
     $request['_json'] = $pawEndpoint ? null : json_decode($rawBody, true);

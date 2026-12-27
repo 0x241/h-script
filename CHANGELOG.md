@@ -5,11 +5,49 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-No changes recorded after the 1.0.9 release candidate.
+No changes recorded after the 1.0.10 release candidate.
+
+## [1.0.10] - 2026-10-28
+
+Application `1.0.10`, schema `1.0.16`; no new schema migration.
+
+### Security
+
+- Update PHPMailer to 7.5.0 and Twig to 3.32.1. Use PHP 8.4.29 in the
+  application image and nginx 1.30.9 for the isolated SEO proxy.
+
+- Filter incoming PayKassa notifications against its HTTPS-published IP lists.
+  A shared named-provider registry and atomic private cache handle bounded JSON
+  or plain-text responses, public-address validation, TLS, pinned public DNS,
+  redirect rejection, refresh cooldown and a finite last-known-good lifetime.
+  Untrusted forwarding headers cannot grant callback access; normal SCI and
+  immutable invoice checks remain mandatory.
+
+### Fixed
+
+- Keep the reserved status visible for existing accounts and prevent new
+  assignments in the admin panel. Interpret localized ban deadlines in UTC.
+
+- Expose the existing H-Script header mark as a same-origin SVG image named
+  `logo-h-script.svg`, so PayKassa's documented logo discovery can identify it
+  instead of a partner image. Preserve the shared header's light and dark styles.
+- Accept both exact PayKassa checkout hosts, `pay.paykassa.pro` and the earlier
+  `crypto.paykassa.pro`, while retaining HTTPS, path, query and immutable invoice
+  checks. An uncertain original creation attempt is never automatically resent.
+- Handle the current unpaid SCI response (initial zero with 20 decimal places)
+  separately from the committed requested amount. Confirmed payment amounts must
+  still be positive and match the original intent exactly; significant precision
+  beyond the input limit is rejected. Add redacted validation-stage diagnostics
+  and a sanitized current-response fixture.
+- Include the MariaDB authentication client plugins needed for MySQL 8
+  `caching_sha2_password` in the Docker runtime. Prefer the current `mariadb-dump`
+  and `mariadb` names instead of their deprecated aliases. Isolated recovery
+  tests now require successful native dump/import as well as PHP/PDO fallback,
+  including JSON, binary data, Unicode, nulls and exact decimal amounts.
 
 ## [1.0.9] - 2026-10-27
 
-Release candidate: application `1.0.9`, schema `1.0.16`. The application version,
+Application `1.0.9`, schema `1.0.16`. The application version,
 npm metadata and source compatibility range are aligned. The schema target is
 unchanged from the tested staging branch; upgrading the published 1.0.8 release
 from schema `1.0.11` still requires its bundled backup-protected migrations through

@@ -58,49 +58,83 @@ class Paykassa extends AbstractGateway
     {
         $config = (array)($params['sci'] ?? []);
         $token=isset(PaymentRoutes::GATEWAYS[$this->id]);
+        $check = 'configuration';
         try {
             if (!self::configuration($config) || (!$token && !isset(PaykassaAssets::ASSETS[$this->id][1])))
-                return ['error'=>'payment_configuration_invalid'];
+                return $this->invoiceFailure('payment_configuration_invalid', $check);
+            $check = 'payment_route';
             $route=$token?PaymentRoutes::assertSnapshot($this->id,$params['payment_route']??null):null;
             $system=$route!==null?(int)$route['wire']:PaykassaAssets::ASSETS[$this->id][1];
+            $check = 'request_amount';
             $amount = self::decimal($params['sum'] ?? null);
+            $check = 'request_order';
             $order = self::positiveId($params['tag'] ?? null);
+            $check = 'request_description';
             $comment = $params['memo'] ?? '';
             if (!is_string($comment) || strlen($comment) > 8192 || !preg_match('//u', $comment))
-                return ['error'=>'payment_description_invalid'];
+                return $this->invoiceFailure('payment_description_invalid', $check);
+            $check = 'provider_response';
             $response = $this->sciRequest($config, [
                 'func'=>'sci_create_order_get_data','amount'=>$amount,
                 'currency'=>$this->getCurrencyId(),'order_id'=>$order,
                 'comment'=>$comment,'system'=>$system,
             ]);
-            if ($response['error']) return ['error'=>'paykassa_invoice_unavailable'];
+            if ($response['error']) return $this->invoiceFailure('paykassa_invoice_unavailable', $check);
             $data = $response['data'];
-            if (self::positiveId($data['order_id'] ?? null) !== $order
-                || self::decimal($data['amount'] ?? null) !== $amount
-                || ($data['currency'] ?? null) !== $this->getCurrencyId()
-                || !self::matchesSystem($this->id, $data['system'] ?? null) || ($route!==null && strtolower((string)($data['system']??''))!==PaymentRoutes::paykassaSystem($route)))
-                return ['error'=>'paykassa_invoice_invalid'];
+            $check = 'invoice_order';
+            if (self::positiveId($data['order_id'] ?? null) !== $order)
+                return $this->invoiceFailure('paykassa_invoice_invalid', $check);
+            $check = 'invoice_amount';
+            // Current SCI returns a zero initial amount, with 20 decimal places,
+            // even for an exact-amount order. It is not proof of the agreed sum.
+            // Keep the committed request amount; settlement still requires the
+            // exact positive confirmed amount against that immutable intent.
+            $reportedAmount = self::decimal($data['amount'] ?? null, true);
+            if ($reportedAmount !== '0' && $reportedAmount !== $amount)
+                return $this->invoiceFailure('paykassa_invoice_invalid', $check);
+            $check = 'invoice_currency';
+            if (($data['currency'] ?? null) !== $this->getCurrencyId())
+                return $this->invoiceFailure('paykassa_invoice_invalid', $check);
+            $check = 'invoice_system';
+            if (!self::matchesSystem($this->id, $data['system'] ?? null) || ($route!==null && strtolower((string)($data['system']??''))!==PaymentRoutes::paykassaSystem($route)))
+                return $this->invoiceFailure('paykassa_invoice_invalid', $check);
+            $check = 'invoice_identity';
             $invoice = self::positiveId($data['invoice'] ?? null);
+            $check = 'destination';
             $address = self::address($data['wallet'] ?? null);
+            $check = 'destination_tag';
             $destinationTag = self::destinationTag($data['tag'] ?? null,$this->id);
             $url = $data['url'] ?? null;
-            if(!self::environmentMatches($data))return ['error'=>'paykassa_invoice_invalid'];
+            $check = 'environment';
+            if(!self::environmentMatches($data))return $this->invoiceFailure('paykassa_invoice_invalid', $check);
+            $check = 'checkout_url';
             $hash = self::paymentLinkHash($url);
-            if(isset($data['invoice_id']) && self::positiveId($data['invoice_id'])!==$invoice)return ['error'=>'paykassa_invoice_invalid'];
+            $check = 'invoice_alias';
+            if(isset($data['invoice_id']) && self::positiveId($data['invoice_id'])!==$invoice)return $this->invoiceFailure('paykassa_invoice_invalid', $check);
             // Stored by DepositCheckout before browser fields are stripped.
             return ['url'=>$url,'get'=>true,'hash'=>$hash,'psysorder'=>$invoice,
                 'paykassa_merchant_id'=>(string)$config['id'],
                 'paykassa_amount'=>$amount,'paykassa_currency'=>$this->getCurrencyId(),
+                'paykassa_reported_amount'=>$reportedAmount,
                 'paykassa_system'=>strtolower((string)$data['system']),
                 'paykassa_address'=>$address,'paykassa_tag'=>$destinationTag,
                 'paykassa_invoice'=>$invoice,'paykassa_hash'=>hash('sha256',$hash),
                 ...($route!==null?['payment_route'=>$route]:[]),
             ];
         } catch (InvalidArgumentException) {
-            return ['error'=>'paykassa_invoice_invalid'];
+            return $this->invoiceFailure('paykassa_invoice_invalid', $check);
         } catch (Throwable) {
-            return ['error'=>'paykassa_invoice_unavailable'];
+            return $this->invoiceFailure('paykassa_invoice_unavailable', $check);
         }
+    }
+
+    /** Fixed validation stage only; never record provider bodies or credentials. */
+    private function invoiceFailure(string $reason, string $check): array
+    {
+        \HScript\Observability\StructuredLogger::event('warning', 'payment', 'invoice_validation', 'blocked', 0,
+            \HScript\Observability\StructuredLogger::resourceId('gateway', $this->id),
+            ['gateway'=>strtolower($this->id), 'reason'=>$reason, 'check'=>$check]);
+        return ['error'=>$reason];
     }
 
     public function handleCallback(array $request): array
@@ -204,11 +238,13 @@ class Paykassa extends AbstractGateway
         return $value;
     }
 
-    private static function decimal(mixed $value): string
+    private static function decimal(mixed $value, bool $allowZero = false): string
     {
-        if (!is_string($value) || !preg_match('/^[0-9]{1,12}(?:\.[0-9]{1,8})?$/D',$value))
+        if (!is_string($value) || !preg_match('/^[0-9]{1,12}(?:\.[0-9]{1,20})?$/D',$value))
             throw new InvalidArgumentException();
-        return RequestDecimal::normalize($value);
+        // Trailing provider padding is exact; significant precision beyond the
+        // ledger's eight-place input limit is still rejected by normalize().
+        return RequestDecimal::normalize($value, $allowZero);
     }
 
     private static function address(mixed $value): string
@@ -246,7 +282,8 @@ class Paykassa extends AbstractGateway
             throw new InvalidArgumentException();
         $parts = parse_url($url);
         if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https'
-            || ($parts['host'] ?? '') !== 'crypto.paykassa.pro' || ($parts['path'] ?? '') !== '/sci/index.php'
+            || !in_array($parts['host'] ?? '', ['crypto.paykassa.pro', 'pay.paykassa.pro'], true)
+            || ($parts['path'] ?? '') !== '/sci/index.php'
             || isset($parts['user']) || isset($parts['pass']) || isset($parts['port']) || isset($parts['fragment']))
             throw new InvalidArgumentException();
         $query = FormCallbackPayload::decode($parts['query'] ?? '');

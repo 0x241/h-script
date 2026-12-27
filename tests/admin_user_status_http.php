@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+use HScript\Database\Connection;
+
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+if (getenv('H_SCRIPT_STATUS_TEST') !== '1' || getenv('APP_DOMAIN') !== 'fixture.invalid'
+    || getenv('DB_HOST') !== 'database:3306' || getenv('DB_USER') !== 'fixture' || getenv('DB_NAME') !== 'fixture') exit(2);
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+function statusCheck(bool $ok, string $message): void
+{
+    if (!$ok) throw new RuntimeException($message);
+}
+
+function requestPage(CurlHandle $client, string $path, ?array $post = null, int $expected = 200): string
+{
+    curl_setopt($client, CURLOPT_URL, 'http://fixture.invalid' . $path);
+    if ($post === null) curl_setopt($client, CURLOPT_HTTPGET, true);
+    else curl_setopt($client, CURLOPT_POSTFIELDS, http_build_query($post));
+    $body = curl_exec($client);
+    $code = curl_getinfo($client, CURLINFO_RESPONSE_CODE);
+    statusCheck(is_string($body) && $code === $expected, "$path returned $code, expected $expected");
+    return $body;
+}
+
+// Read the actual successful controls, including the one-time certificate and submit button.
+function readForm(CurlHandle $client, string $path, string $field = 'uMail'): array
+{
+    $doc = new DOMDocument();
+    $doc->loadHTML('<?xml encoding="UTF-8">' . requestPage($client, $path), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    $xpath = new DOMXPath($doc);
+    $form = $xpath->query("//form[.//*[@name='$field']]")->item(0);
+    statusCheck($form !== null, "Missing $field form at $path");
+    $data = [];
+    foreach ($xpath->query('.//*[@name and not(@disabled)]', $form) as $node) {
+        $name = $node->getAttribute('name');
+        if ($node->tagName === 'select') {
+            $option = $xpath->query('option[@selected]', $node)->item(0) ?? $node->firstElementChild;
+            $data[$name] = $option->getAttribute('value');
+        } elseif ($node->tagName === 'input') {
+            if ($node->getAttribute('type') === 'checkbox' && !$node->hasAttribute('checked')) continue;
+            $data[$name] = $node->getAttribute('value');
+        } elseif ($node->tagName === 'button' && str_ends_with($name, '_btn')) {
+            $data[$name] = '1';
+        }
+    }
+    statusCheck(!empty($data['__Cert']), "Missing certificate at $path");
+    return [$data, $xpath];
+}
+
+$db = new Connection();
+statusCheck($db->open('database:3306', 'fixture', 'fixture', getenv('DB_PASSWORD')), 'Fixture DB unavailable');
+foreach (['Account' => ['LoginCaptcha' => 0], 'Sys' => ['NeedReConfig' => 0, 'AdminMail' => ''],
+          'Sec' => ['IP' => 0, 'MinPIN' => 0, 'MinSQA' => 0]] as $module => $settings)
+    foreach ($settings as $prop => $value)
+        $db->replace('Cfg', ['Module' => $module, 'Prop' => $prop, 'Val' => $value]);
+
+$password = 'synthetic-status-password';
+$hash = hashPassword($password);
+$legacy = '20240102123456';
+$future = time() + 1800;
+foreach (['ru' => 'd.m.Y H:i', 'en' => 'm/d/Y H:i'] as $lang => $format) {
+    $other = $lang === 'ru' ? 'en' : 'ru';
+    $text = json_decode(file_get_contents("lang/$lang.json"), true, 512, JSON_THROW_ON_ERROR);
+    $login = "admin-$lang";
+    $target = "legacy-$lang";
+    foreach ([$login => 90, $target => 1] as $name => $level) {
+        $id = $db->insert('Users', ['uLogin' => $name, 'uPass' => $hash, 'uMail' => "$name@fixture.invalid",
+            'uLevel' => $level, 'uLang' => $level === 90 ? $lang : $other, 'uState' => $level === 90 ? 1 : 4,
+            'uBTS' => $level === 90 ? 0 : $legacy]);
+        $db->insert('AddInfo', ['auID' => $id, 'aName' => $name, 'aNeedReConfig' => 0, 'aTZ' => 180]);
+    }
+    $client = curl_init();
+    curl_setopt_array($client, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => '', CURLOPT_TIMEOUT => 15,
+        CURLOPT_PROXY => '', CURLOPT_RESOLVE => ['fixture.invalid:80:127.0.0.1']]);
+    [$data] = readForm($client, '/login', 'Login');
+    requestPage($client, '/login', ['Login' => $login, 'Pass' => $password] + $data, 302);
+
+    $list = '/admin/account/users';
+    [$filter, $dom] = readForm($client, $list, 'uState');
+    $reserved = $text['user.status.reserve'];
+    statusCheck($dom->evaluate('string(//select[@name="uState"]/option[@value="4"])') === $reserved, 'Missing filter');
+    requestPage($client, $list, ['uState' => '4'] + $filter, 302);
+    $rows = requestPage($client, $list);
+    statusCheck(str_contains($rows, "$target@fixture.invalid") && !str_contains($rows, "$login@fixture.invalid")
+        && substr_count($rows, $reserved) >= 2, "Reserved status list $lang");
+
+    $edit = "/admin/account/user?id=$id";
+    $row = fn() => $db->fetch1Row($db->select('Users', '*', 'uID=?d', [$id]));
+    $save = fn(array $change, int $code = 302) => requestPage($client, $edit, $change + readForm($client, $edit)[0], $code);
+    [$data, $dom] = readForm($client, $edit);
+    statusCheck($data['uState'] === '4' && $data['uLang'] === $other
+        && $dom->evaluate('string(//select[@name="uState"]/option[@selected])') === $reserved, 'Legacy selection');
+    statusCheck($dom->evaluate('string(//input[@name="uBTS"]/@placeholder)') === $text['admin.users.deadline_hint'], 'Hint');
+    $example = $dom->evaluate('string(//label[@for=//input[@name="uBTS"]/@id]/../small)');
+    statusCheck(str_contains($example, gmdate($format, time() + 86400))
+        || str_contains($example, gmdate($format, time() + 86340)), 'Expected tomorrow in UTC');
+    requestPage($client, $edit, ['uGroup' => 'kept'] + $data, 302);
+    $before = $row();
+    statusCheck($before['uGroup'] === 'kept' && (int)$before['uState'] === 4 && (string)$before['uBTS'] === $legacy, 'Legacy save');
+    $save(['__Cert' => 'invalid', 'uState' => '1'], 403);
+    $save(['uLevel' => '90', 'uState' => '1'], 403);
+    foreach ([null, '', ' 1', '01', '1x', ['1'], '9'] as $bad) {
+        $error = $save(['uState' => $bad, 'uGroup' => 'wrong'], 200);
+        statusCheck(str_contains($error, $text['admin.users.status_invalid']) && $row() === $before, 'Invalid status');
+    }
+    [$stale] = readForm($client, $edit);
+    $save(['uState' => '1']);
+    [$data, $dom] = readForm($client, $edit);
+    statusCheck($data['uState'] === '1' && !$dom->query('//select[@name="uState"]/option[@value="4"]')->length, 'Transition');
+    $before = $row();
+    $error = requestPage($client, $edit, ['uGroup' => 'stale'] + $stale, 200);
+    statusCheck(str_contains($error, $text['admin.users.status_invalid']) && $row() === $before, 'Stale assignment');
+
+    $valid = gmdate($format, $future);
+    $invalid = $lang === 'ru' ? '31.04.2099 10:00' : '04/31/2099 10:00';
+    $wrongLocale = gmdate($lang === 'ru' ? 'm/d/Y H:i' : 'd.m.Y H:i', $future);
+    foreach ([null, '', [$valid], $invalid, $wrongLocale, gmdate($format, time() - 600), gmdate($format),
+        substr($valid, 0, 11) . '24:00', substr($valid, 0, 11) . '12:60', "$valid ", $valid . 'Z'] as $bad) {
+        $error = $save(['uState' => '2', 'uBTS' => $bad, 'uGroup' => 'wrong'], 200);
+        statusCheck(str_contains($error, $text['admin.users.deadline_invalid']) && $row() === $before, "Bad $lang deadline");
+    }
+    foreach ([$future, $future + 3600] as $until) {
+        $input = gmdate($format, $until);
+        $save(['uState' => '2', 'uBTS' => $input]);
+        [$data] = readForm($client, $edit);
+        statusCheck($data['uState'] === '2' && $data['uBTS'] === $input
+            && (string)$row()['uBTS'] === gmdate('YmdHi00', $until), "UTC save/reopen $lang");
+        $before = $row();
+        $save(['uBTS' => ''], 200);
+        statusCheck($row() === $before, 'Invalid renewal changed data');
+    }
+    foreach (['3', '0', '1'] as $status) {
+        $save(['uState' => $status, 'uBTS' => '']);
+        statusCheck(readForm($client, $edit)[0]['uState'] === $status && $row()['uBTS'] === $before['uBTS'], 'Ordinary status');
+    }
+
+    $add = '/admin/account/user?add';
+    [$data] = readForm($client, $add);
+    statusCheck(!isset($data['uState']) && !isset($data['uBTS']), 'Status fields on creation');
+    $new = ['uLogin' => "new-$lang", 'uMail' => "new-$lang@fixture.invalid", 'uPass' => $password];
+    $error = requestPage($client, $add, ['uState' => '4'] + $new + $data, 200);
+    statusCheck(str_contains($error, $text['admin.users.status_invalid']) && !$db->count('Users', 'uLogin=?', [$new['uLogin']]), 'New 4');
+    requestPage($client, $add, $new + readForm($client, $add)[0], 302);
+    statusCheck($db->count('Users', 'uLogin=? and uState=0 and uLevel=1', [$new['uLogin']]) === 1, 'Registration defaults');
+    echo "Admin user HTTP $lang passed.\n";
+}

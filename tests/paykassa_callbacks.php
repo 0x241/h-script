@@ -68,6 +68,9 @@ namespace {
         return json_encode(['error'=>$error,'message'=>'synthetic provider response','data'=>$data],JSON_THROW_ON_ERROR);
     }
     $config = $GLOBALS['paykassaFixture']['config'];
+    $diagnosticLog = sys_get_temp_dir().'/paykassa-diagnostics-'.bin2hex(random_bytes(8)).'.ndjson';
+    putenv('OBSERVABILITY_LOG_PATH='.$diagnosticLog);
+    \HScript\Observability\StructuredLogger::reset();
     $gateway = new OfflinePaykassa('PKB',['Bitcoin','BTC',1,1,'BTC','private_hash'],[],new Connection());
     $raw = $GLOBALS['paykassaFixture']['request_body'];
     $request = ['_raw_body'=>$raw,'_config'=>$config,'private_hash'=>'outer-override','order_id'=>'999'];
@@ -169,6 +172,30 @@ namespace {
     parse_str($GLOBALS['paykassaWire']['options'][CURLOPT_POSTFIELDS],$sent);
     pkAssert($sent['func']==='sci_create_order_get_data' && $sent['amount']==='1.23' && $sent['system']==='11','checkout does not use a single exact-amount address request');
     pkAssert($GLOBALS['paykassaWire']['exec']===1,'checkout creates more than one provider intent');
+    foreach (['crypto.paykassa.pro', 'pay.paykassa.pro'] as $host) {
+        $url='https://'.$host.'/sci/index.php?hash=fixture_paykassa_payment_42';
+        pkWire(pkResponse(['url'=>$url]+$created));
+        $form=$gateway->processDeposit($params);
+        pkAssert(($form['url']??null)===$url && ($form['paykassa_hash']??null)===hash('sha256',pkData()['hash']), 'official checkout host rejected or invoice proof changed: '.$host);
+        foreach ([
+            'http://'.$host.'/sci/index.php?hash=x',
+            'https://'.$host.'.evil.example/sci/index.php?hash=x',
+            'https://'.$host.'@evil.example/sci/index.php?hash=x',
+            'https://'.$host.':443/sci/index.php?hash=x',
+            'https://u:p@'.$host.'/sci/index.php?hash=x',
+            'https://'.$host.'/sci/redir_test.php?hash=x',
+            'https://'.$host.'/sci/index.php?hash=x&hash=y',
+            'https://'.$host.'/sci/index.php?hash=x&amount=999',
+            'https://'.$host.'/sci/index.php?hash=x#fragment',
+        ] as $invalidUrl) {
+            pkWire(pkResponse(['url'=>$invalidUrl]+$created));
+            pkAssert(!isset($gateway->processDeposit($params)['url']), 'ambiguous checkout URL accepted: '.$invalidUrl);
+        }
+        foreach ([['amount'=>'1.24'],['currency'=>'ETH'],['system'=>'Ethereum'],['order_id'=>'43'],['test_mode'=>true]] as $mismatch) {
+            pkWire(pkResponse($mismatch+['url'=>$url]+$created));
+            pkAssert(!isset($gateway->processDeposit($params)['url']), 'checkout host bypassed immutable invoice/environment checks');
+        }
+    }
     foreach ([['order_id'=>'43'],['amount'=>'1.24'],['amount'=>1.23],['currency'=>'ETH'],['system'=>'Ethereum'],
         ['invoice'=>'0'],['wallet'=>''],['tag'=>'123'],['url'=>'https://evil.example/sci/index.php?hash=x'],
         ['url'=>'http://crypto.paykassa.pro/sci/index.php?hash=x'],
@@ -258,5 +285,34 @@ namespace {
     pkWire('{"error":false,"data":{"amount":"1.23","amount":"1.24"}}');
     try{PaykassaSciClient::request('122',$config['key'],['func'=>'sci_confirm_order','private_hash'=>'x']);throw new LogicException('Duplicate JSON accepted');}
     catch(RuntimeException $e){if($e instanceof LogicException)throw $e;pkAssert($e->getMessage()==='paykassa_confirmation_unavailable','duplicate JSON is not reflected');}
+    pkWire(pkResponse(['url'=>'https://evil.example/sci/index.php?hash=synthetic-private-checkout-token']+$created));
+    $gateway->processDeposit($params);
+    $diagnostics=(string)file_get_contents($diagnosticLog);
+    $events=array_map(static fn($line)=>json_decode($line,true,16,JSON_THROW_ON_ERROR),explode("\n",trim($diagnostics)));
+    $last=$events[array_key_last($events)];
+    pkAssert($last['event_code']==='invoice_validation' && $last['context']['check']==='checkout_url'
+        && $last['context']['reason']==='paykassa_invoice_invalid', 'fixed invoice validation stage not recorded');
+    foreach ([$config['key'],'synthetic-private-checkout-token',$created['wallet'],'evil.example'] as $secret)
+        pkAssert(!str_contains($diagnostics,$secret),'invoice diagnostic leaked provider/credential fields');
+    pkWire(pkResponse(['amount'=>'0.00000000']+$created));
+    $initial=$gateway->processDeposit($params);
+    pkAssert(($initial['paykassa_amount']??null)==='1.23' && ($initial['paykassa_reported_amount']??null)==='0', 'initial provider zero replaced committed positive intent');
+    $current=json_decode(file_get_contents(__DIR__.'/fixtures/paykassa_current_invoice.json'),true,16,JSON_THROW_ON_ERROR)['data'];
+    pkWire(pkResponse($current));
+    $initial=$gateway->processDeposit($params);
+    pkAssert(($initial['url']??null)===$current['url'] && ($initial['paykassa_amount']??null)==='1.23'
+        && ($initial['paykassa_reported_amount']??null)==='0' && ($initial['paykassa_invoice']??null)==='579208', 'current unpaid SCI response not bound to exact original intent');
+    foreach (['1.23000000000000000000','1.23000000'] as $padded) {
+        pkWire(pkResponse(pkData(['amount'=>$padded])));
+        pkAssert(($gateway->handleCallback($request)['sum']??null)==='1.23', 'exact trailing provider padding rejected');
+    }
+    foreach (['0.00000000000000000000','1.23000000100000000000'] as $invalid) {
+        pkWire(pkResponse(pkData(['amount'=>$invalid])));
+        pkAssert(!$gateway->handleCallback($request)['correct'], 'zero or significant excess callback precision accepted');
+    }
+    unlink($diagnosticLog);
+    if (is_file($diagnosticLog.'.lock')) unlink($diagnosticLog.'.lock');
+    putenv('OBSERVABILITY_LOG_PATH');
+    \HScript\Observability\StructuredLogger::reset();
     echo "Paykassa offline adapter/transport checks passed ($checks checks).\n";
 }

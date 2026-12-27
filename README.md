@@ -1,6 +1,6 @@
 # H-Script
 
-H-Script 1.0.9 is a PHP CMS for financial projects. It includes user accounts,
+H-Script 1.0.10 is a PHP CMS for financial projects. It includes user accounts,
 deposits, payment gateways, a referral system, administration tools, installation
 telemetry, and a versioned REST API.
 
@@ -24,8 +24,8 @@ telemetry, and a versioned REST API.
 
 For most installations, use the published image. It is reproducible and already
 contains Composer dependencies and compiled CSS. Pin an exact version such as
-`1.0.9`; do not use a floating `latest` tag in production. This source tree targets
-`1.0.9`; the image examples below require that release to have been published.
+`1.0.10`; do not use a floating `latest` tag in production. This source tree targets
+`1.0.10`; the image examples below require that release to have been published.
 Until then, use an existing published tag or build this source for staging.
 
 ## Docker with a published image
@@ -54,7 +54,7 @@ Select the published image in `.env`:
 
 ```env
 APP_IMAGE=docker.io/0x241/h-script
-APP_IMAGE_TAG=1.0.9
+APP_IMAGE_TAG=1.0.10
 APP_PULL_POLICY=always
 
 APP_ENV=production
@@ -73,7 +73,7 @@ TURNSTILE_SITE_KEY=change-me-site-key
 TURNSTILE_SECRET_KEY=change-me-secret-key
 ```
 
-The release workflow publishes the same digest as `ghcr.io/0x241/h-script:1.0.9`.
+The release workflow publishes the same digest as `ghcr.io/0x241/h-script:1.0.10`.
 Both public packages should allow end users to pull without `docker login`. A private GHCR
 package requires a token with `read:packages` permission.
 
@@ -334,7 +334,7 @@ checksum:
 ```bash
 docker buildx build \
   --target shared-release \
-  --build-arg APP_VERSION=1.0.9 \
+  --build-arg APP_VERSION=1.0.10 \
   --output type=local,dest=dist \
   .
 (cd dist && sha256sum -c SHA256SUMS)
@@ -374,7 +374,7 @@ The complete reference is `docker/env.example`.
 | --- | --- |
 | `APP_ENV`, `APP_DEBUG` | Environment and diagnostic output; use `production` and `0` in production. |
 | `APP_IMAGE` | Local image name, Docker Hub repository, or GHCR package. |
-| `APP_IMAGE_TAG` | Exact release tag, for example `1.0.9`. |
+| `APP_IMAGE_TAG` | Exact release tag, for example `1.0.10`. |
 | `APP_IMAGE_REF` | Optional `repository@sha256:...`; overrides the image/tag pair. Staging always sets it. |
 | `APP_PULL_POLICY` | `build` for source builds or `always` for registry images. |
 | `APP_DOMAIN` | Public domain without a scheme; keep it stable after installation. |
@@ -818,8 +818,8 @@ callback, deposit, withdrawal, and signature-validation tests.
 ### Financial test stand and phase 1 checks
 
 The faker is `tests/fixtures/financial_stand.php`. Run it only on the local
-`hs.local` copy, after creating and verifying a database backup. From
-`/Users/blackparads/Documents/HS/origin/docker-compose-lamp`:
+`hs.local` copy, after creating and verifying a database backup. Run the following
+commands from the local Compose directory that defines the `webserver` service.
 
 ```sh
 docker compose exec -T -e APP_DOMAIN=hs.local webserver php /var/www/html/bin/backup.php create
@@ -1385,10 +1385,10 @@ Published references:
 
 ```text
 registry.gitlab.com/0x241/h-script:tree-<tree-sha>
-docker.io/0x241/h-script:1.0.9
+docker.io/0x241/h-script:1.0.10
 docker.io/0x241/h-script:1.0
 docker.io/0x241/h-script:1
-ghcr.io/0x241/h-script:1.0.9
+ghcr.io/0x241/h-script:1.0.10
 ghcr.io/0x241/h-script:1.0
 ghcr.io/0x241/h-script:1
 ```
@@ -1434,7 +1434,7 @@ GitHub Container Registry creates the first personal-account package as private
 even when its source repository is public. After the first successful image
 promotion, open the `h-script` package on GitHub, select **Package settings**, and
 under **Danger Zone** change its visibility to **Public**. This one-time change
-enables anonymous `docker pull ghcr.io/0x241/h-script:1.0.9`; GitHub does not
+enables anonymous `docker pull ghcr.io/0x241/h-script:1.0.10`; GitHub does not
 allow a public package to be made private again.
 
 ## GitLab staging and GitHub promotion

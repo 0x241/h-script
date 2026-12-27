@@ -10,7 +10,10 @@ function logoConsistencyAssert(bool $condition, string $message): void
 
 $root = dirname(__DIR__);
 $logo = file_get_contents($root . '/tpl/external/logo.twig');
-foreach (array('M6 3v18', 'M18 3v18', 'M6 12h12', '>Script</span>') as $fragment)
+$mark = file_get_contents($root . '/static/images/logo-h-script.svg');
+foreach (array('M6 3v18', 'M18 3v18', 'M6 12h12') as $fragment)
+	logoConsistencyAssert(str_contains($mark, $fragment), "Shared logo asset is missing $fragment");
+foreach (array("fullURL('static/images/logo-h-script.svg')", '<img ', 'dark:invert', '>Script</span>') as $fragment)
 	logoConsistencyAssert(str_contains($logo, $fragment), "Shared logo is missing $fragment");
 
 $sharedLogoConsumers = array(

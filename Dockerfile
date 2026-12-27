@@ -112,8 +112,7 @@ RUN case "${APP_VERSION}" in \
 FROM scratch AS shared-release
 COPY --from=shared-archive /out /
 
-# PHP 8.4.27 fixes CVE-2026-109618 and CVE-2026-109619.
-FROM php:8.4.27-fpm-alpine3.24@sha256:8ce34c869fae0f8da2c82d8aeda222f0782e8e5ae2b370fb43cbad84e9e2ea55 AS runtime
+FROM php:8.4.29-fpm-alpine3.24@sha256:b17790ec7569d9df9ce72528112213ddb2fb2ee7710b09d5b766e6e1a26fd1eb AS runtime
 
 WORKDIR /var/www/html
 
@@ -130,8 +129,10 @@ RUN apk upgrade --no-cache --available \
         libjpeg-turbo \
         libpng \
         mariadb-client \
+        mariadb-connector-c \
         'pcre2>=10.49-r0' \
         tzdata \
+    && test -r /usr/lib/mariadb/plugin/caching_sha2_password.so \
     && apk add --no-cache --virtual .build-deps \
         $PHPIZE_DEPS \
         freetype-dev \
