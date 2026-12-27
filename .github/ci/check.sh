@@ -8,6 +8,8 @@ source ci/supply-chain/common.sh
 mkdir -p dist
 case "$task" in
   validate)
+    python3 -B .github/ci/test_notes.py
+    python3 -B .github/ci/notes.py >/dev/null
     docker compose --env-file docker/env.example config --quiet
     for test in recovery_compose staging_recovery_env release_browser_logging supply_chain_promotion supply_chain_recovery staging_image; do
       sh "tests/$test.sh"

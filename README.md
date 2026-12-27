@@ -1375,16 +1375,26 @@ and [localized sitemap rules](https://developers.google.com/search/docs/specialt
 
 ## Image publication
 
-GitLab is the build authority. Every staging revision produces one candidate in
-the GitLab Container Registry, identified by the exact Git tree hash. Staging
-pulls that candidate instead of rebuilding it. A protected release-tag pipeline
-then copies the same multi-architecture manifest to Docker Hub and GHCR without
-rebuilding it.
+GitHub Actions builds and publishes public releases. Send changes to
+`stage` for integration and promote the reviewed revision to `main` via a PR.
+A merge alone does not publish a release.
+
+When changing `VERSION`, add `.github/releases/<version>.md`. Write a summary,
+upgrade guidance and user-visible changes under `## English` and `## Русский`
+in that order. Include `H-Script <version>` in both sections. Review the text
+for accuracy and private information. Run `python3 -B .github/ci/notes.py`
+to preview the release page with schema version and download links. The
+validation job checks the file and publication rebuilds it before any upload.
+
+Create the lightweight tag `v<version>` on the reviewed main commit and run
+the release workflow from main with that tag. It reruns checks and verifies
+the tag and commit. Configure the `release` environment with the variable
+`DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN`. The workflow uses
+the GitHub token for GHCR and GitHub Releases.
 
 Published references:
 
 ```text
-registry.gitlab.com/0x241/h-script:tree-<tree-sha>
 docker.io/0x241/h-script:1.0.10
 docker.io/0x241/h-script:1.0
 docker.io/0x241/h-script:1
@@ -1393,15 +1403,15 @@ ghcr.io/0x241/h-script:1.0
 ghcr.io/0x241/h-script:1
 ```
 
-Images contain `linux/amd64` and `linux/arm64`, BuildKit SBOM/provenance
-attestations, a generated CycloneDX SBOM, and keyless Cosign signatures. Full
-SemVer tags are immutable and there is no floating `latest` tag. Release
-credentials are stored only as protected CI/CD variables; build and promotion
-utilities are never included in runtime images or shared-hosting archives.
+Images support `linux/amd64` and `linux/arm64`. The workflow checks Cosign
+signatures for both registries and verifies the shared-hosting archive and
+release evidence before promoting tags. Download the archive, checksums,
+evidence and signature bundles from the same GitHub release.
 
-The pipeline enforces blocking Composer/npm audits, source/shared/image scans,
-time-limited exceptions, immutable tag preflight and permanent signed release
-evidence. Pinned-tool refreshes must pass the same gates.
+## GitLab staging (legacy)
+
+The following instructions apply only to the separate GitLab staging pipeline.
+GitHub Actions does not deploy that environment.
 
 The dedicated staging runner reuses the `hscript-release` BuildKit builder and
 its local cache between pipelines; the GitLab registry cache remains the
@@ -1412,32 +1422,6 @@ that stable runtime layer. New pushes cancel an obsolete in-progress candidate
 build, and a resource group prevents two candidates from competing for the same
 builder. Set `H_SCRIPT_BUILDX_CONFIG` only when the runner needs a persistent
 state directory other than `/tmp/h-script-buildx`.
-
-Configure these GitLab CI/CD variables before the first public release:
-
-| Variable | Visibility | Protected | Expand variable reference |
-| --- | --- | --- | --- |
-| `DOCKERHUB_USERNAME` | Visible | Yes | Yes |
-| `DOCKERHUB_TOKEN` | Masked and hidden | Yes | No |
-| `GHCR_USERNAME` | Visible | Yes | Yes |
-| `GHCR_TOKEN` | Masked and hidden | Yes | No |
-| `GITHUB_RELEASE_TOKEN` | Masked and hidden | Yes | No |
-
-Use dedicated, least-privilege tokens. Do not create custom variables for the
-GitLab registry: the pipeline uses GitLab's built-in `CI_REGISTRY_*` values.
-`GITHUB_RELEASE_TOKEN` requires write access to repository contents and releases.
-Protect `release/public` and release tags, and enable **Allow Git push requests
-to the repository** for this project's CI job tokens before enabling the manual
-publication jobs. No permanent GitLab release token is required.
-
-GitHub Container Registry creates the first personal-account package as private
-even when its source repository is public. After the first successful image
-promotion, open the `h-script` package on GitHub, select **Package settings**, and
-under **Danger Zone** change its visibility to **Public**. This one-time change
-enables anonymous `docker pull ghcr.io/0x241/h-script:1.0.10`; GitHub does not
-allow a public package to be made private again.
-
-## GitLab staging and GitHub promotion
 
 Maintain local operator procedures for incident handling, scoped consumer
 emergency stop, secret rotation and scheduled drill acceptance.
@@ -1474,74 +1458,6 @@ remains pending, so phase 4 is not yet accepted for production.
 The updater explicitly rejects application and schema downgrades independently
 of the supported source range. Code rollback remains a separate recovery action
 and is not permission to downgrade a database schema.
-
-GitLab keeps the permanent `main`, `stage/docker-release`, and `release/public`
-branches. The protected `release/public` branch is the only source for GitHub;
-GitHub `main` mirrors it one way and must resolve to the same commit SHA.
-
-1. Develop and review changes in GitLab branches, then merge them into
-   `stage/docker-release`.
-2. Let the staging pipeline build, scan, sign and deploy one exact GitLab
-   Container Registry candidate. Test its migrations, API, queue, payment,
-   telemetry, authentication, and UI.
-   Complete any required Configurator update and manually run
-   `test:staging-reconciliation` in `verify-staging`; proceed only after it passes.
-3. Run the optional manual `release:promote-public` job in the successful staging
-   pipeline. It audits the tested tree and creates one release commit whose
-   parent is the previous `release/public` commit. It never merges staging
-   history into the public branch. Open the manual job by name to override
-   `PUBLIC_RELEASE_TITLE` with a concise description of the public update; the
-   tested staging SHA is retained in the commit body.
-4. Audit the complete `release/public` tree and reachable history for secrets,
-   local configuration, internal agent files, and unreleased documentation.
-5. Run the manual `publish:github-source` job from the same staging pipeline. It
-   fetches GitLab `release/public`, requires its tree to match the tested staging
-   tree, pushes only that clean-history commit to GitHub `main`, and verifies the
-   remote SHA.
-6. Create the protected immutable release tag from `release/public` and verify
-   that both references point to the same commit. The tag starts a dedicated
-   release pipeline.
-7. Run the manual public-image promotion job in the tag pipeline. It verifies
-   the staging signature, copies the same digest to Docker Hub and GHCR, signs
-   the public references, and retains the compiled shared-hosting archive.
-8. Run the manual GitHub release job. It requires GitHub `main` to match the
-   tagged commit, creates the same immutable lightweight tag when it is absent,
-   and publishes the shared-hosting archive, checksum file, and Sigstore bundle.
-   An existing GitHub tag is accepted only when it already points to the exact
-   same commit; the pipeline never overwrites tags.
-
-The next public promotion is rejected until the current `release/public` tip is
-already mirrored to GitHub `main`. This prevents multiple unpublished promotion
-commits from accumulating in the public history. Promoting an identical tree is
-also rejected.
-
-If the GitHub release job fails after an immutable tag has already been created,
-run `publish:recover-shared-github-release` from the current protected staging
-pipeline with `RELEASE_RECOVERY_TAG` and `RELEASE_EVIDENCE_JOB_ID` pointing to
-the original tag job's retained evidence. It verifies and reuses the original
-signed bytes; it never rebuilds a published version. This optional shortcut
-requires permitted cross-pipeline artifact downloads. Otherwise retry the
-publication job in the original tag pipeline; see the supply-chain policy.
-
-`release/public` is permanent and is updated for every release; do not create a
-new temporary transfer branch each time. Only release maintainers should be able
-to update or delete it. The first clean publication may require a one-time
-`force-with-lease` after archiving the previous GitHub `main` tip.
-
-Example remotes:
-
-```bash
-git remote -v
-git remote add github git@github.com:0x241/h-script.git
-git fetch origin --tags
-git fetch github --tags
-git push github origin/release/public:main
-git push github origin/release/public:refs/tags/v1.0.0
-```
-
-Do not merge GitHub changes back into GitLab. GitHub is the public release
-mirror; GitLab `stage/docker-release` and `release/public` are the promotion
-gates. Compare SHAs before every mirror push.
 
 ## Operations and diagnostics
 
