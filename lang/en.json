@@ -759,6 +759,7 @@
     "account.avatar.choose": "Choose avatar",
     "account.avatar.empty": "Select an image",
     "account.avatar.invalid": "JPEG, PNG, and GIF images are supported",
+    "account.avatar.resolution": "The image resolution is too high. Reduce the width and height and try again.",
     "account.avatar.large": "The file is too large; maximum size is 5 MB",
     "account.avatar.saved": "Avatar updated",
     "account.avatar.write": "Unable to save the image",

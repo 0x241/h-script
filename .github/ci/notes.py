@@ -36,7 +36,7 @@ def render(root):
 | Package / Пакет | File or image / Файл или образ |
 | --- | --- |
 | Shared hosting / Виртуальный хостинг | [`{archive}`](https://github.com/0x241/h-script/releases/download/v{version}/{archive}) |
-| Docker Hub | `docker.io/0x241/h-script:{version}` |
+| [Docker Hub](https://hub.docker.com/r/0x241/h-script) | `docker.io/0x241/h-script:{version}` |
 | GHCR | `ghcr.io/0x241/h-script:{version}` |
 
 Verify the archive against `SHA256SUMS` and its Sigstore bundle before installation. Signed build reports are in `release-evidence.tar.gz`.

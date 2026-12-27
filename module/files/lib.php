@@ -8,31 +8,41 @@ function getUploadedFileName($f)
 	return false;
 }
 
-function imageLoadAny($fn)
+// Keep a hard pixel cap even when PHP has no memory limit. GD and its
+// decoders may allocate outside the PHP heap. Reserve space for resizing.
+function imageFitsBudget(int $width, int $height, int $available): bool
 {
+	if ($width < 1 || $height < 1 || $width > 6000 || $height > 6000)
+		return false;
+	$budget = min(12500000, intdiv(max(0, $available - 8 * 1024 * 1024), 12));
+	return $width <= intdiv($budget, $height);
+}
+
+function imageLoadAny($fn, &$tooLarge = false)
+{
+	$tooLarge = false;
 	if (!is_readable($fn))
 		return false;
-	$loaders = array('imagecreatefromgif', 'imagecreatefromjpeg', 'imagecreatefrompng');
-	foreach ($loaders as $loader)
+	$size = @getimagesize($fn);
+	$loaders = [IMAGETYPE_GIF => 'imagecreatefromgif', IMAGETYPE_JPEG => 'imagecreatefromjpeg', IMAGETYPE_PNG => 'imagecreatefrompng'];
+	if (!$size || !isset($loaders[$size[2]]))
+		return false;
+	$limit = ini_parse_quantity(ini_get('memory_limit'));
+	$available = $limit < 0 ? PHP_INT_MAX : max(0, $limit - memory_get_usage(true));
+	if (!imageFitsBudget($size[0], $size[1], $available))
 	{
-		if (!function_exists($loader))
-			continue;
-		$error = null;
-		set_error_handler(function ($severity, $message) use (&$error) {
-			$error = $message;
-			return true;
-		});
-		try {
-			$im = $loader($fn);
-		} catch (Throwable $e) {
-			$error = $e->getMessage();
-			$im = false;
-		}
-		restore_error_handler();
-		if ($im)
-			return $im;
+		$tooLarge = true;
+		return false;
 	}
-	return false;
+	$loader = $loaders[$size[2]];
+	if (!function_exists($loader))
+		return false;
+	try {
+		$image = @$loader($fn);
+	} catch (Throwable) {
+		return false;
+	}
+	return $image && imagesx($image) === $size[0] && imagesy($image) === $size[1] ? $image : false;
 }
 
 function imageResize($im0, $w2, $h2)
@@ -57,10 +67,10 @@ function imageResize($im0, $w2, $h2)
 	return $im2;
 }
 
-function imageLoad($f)
+function imageLoad($f, &$tooLarge = false)
 {
 	if ($fn = getUploadedFileName($f))
-		if ($im = imageLoadAny($fn))
+		if ($im = imageLoadAny($fn, $tooLarge))
 			return $im;
 	return false;
 }

@@ -18,6 +18,10 @@ class ReleaseNotes(unittest.TestCase):
     def test_assets(self):
         self.path.write_text(self.valid)
         result = render(self.root)
+        self.assertIn(
+            '| [Docker Hub](https://hub.docker.com/r/0x241/h-script) | `docker.io/0x241/h-script:2.0.8` |',
+            result.splitlines(),
+        )
         for item in ['v2.0.8/h-script-2.0.8-shared-hosting.tar.gz', '2.0.9', 'ghcr.io/0x241/h-script:2.0.8', 'SHA256SUMS', 'исправляет']:
             self.assertIn(item, result)
 

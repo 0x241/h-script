@@ -43,7 +43,7 @@ final class ApiRateLimiter
 		));
 
 		if (random_int(1, 100) === 1)
-			$this->db->delete('ApiRateLimits', 'arlWindow<?d', array($window - 1));
+			$this->db->delete('ApiRateLimits', "arlWindow<?d AND arlKey NOT LIKE 'ga:%'", array($window - 1));
 
 		return array(
 			'allowed' => $count <= $this->limit,

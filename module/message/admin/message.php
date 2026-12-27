@@ -57,7 +57,7 @@ try
 			're' => intval($last['bID'] ?? 0),
 			'attn' => 0,
 			'full_email' => false,
-			'group' => intval($first['mID'] ?? 0)
+			'admin_reply' => true
 		);
 		View::setError($new_message_id = messageSend(
 			_uid(), '', $recipient, $params,
@@ -83,7 +83,8 @@ try
 			're' => _INN('Re'),
 			'attn' => _IN('Attn'),
 			'full_email' => _IN('FullEmail'),
-			'group' => 0
+			'group' => 0,
+			'admin_reply' => true
 		);
 		if (trim($mTo = _IN('mTo')) == '*')
 			$mTo = $db->fetchRows($db->select('Users', 'uLogin', 'uState=1'), 1);

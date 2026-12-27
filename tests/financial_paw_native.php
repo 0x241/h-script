@@ -82,6 +82,7 @@ function nativePawCreate(int $cid,string $fee='2.50'):array{
  $invoice=$gateway->issued+['initial_fiat_amount'=>'25','processed_at'=>(string)time()];return [$id,$invoice,$config];
 }
 $usd=(int)$currencies['USD']['cID'];$eur=(int)$currencies['EUR']['cID'];
+$pdo->exec("UPDATE Currs SET cCASHINComisMin=2.50 WHERE cID=$usd");
 $savedPawWalletTime=time();$savedPawWalletParams=['usdt_tron'=>'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t','usdc_eth'=>'0x'.str_repeat('a',40)];
 $pdo->prepare('UPDATE Wallets SET wParams=?,wMTS=? WHERE wuID=1 AND wcID=?')->execute([encodeArrayToStr($savedPawWalletParams,$usd.'1'.$savedPawWalletTime),timeToStamp($savedPawWalletTime),$usd]);
 
@@ -119,6 +120,38 @@ for($i=0;$i<2;$i++){$pipes=[];$p=proc_open([PHP_BINARY,__FILE__,'worker',json_en
 $results=[];
 foreach($children as [$p,$pipes]){$out=stream_get_contents($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);financialAssert(proc_close($p)===0,'concurrent receiver process '.$err);$results[]=json_decode($out,true,8,JSON_THROW_ON_ERROR)['replayed'];}
 sort($results);financialAssert($results===[false,true],'one winning receiver and one proven replay');financialWallet(1,$usd,'83.590000');
+
+// Issue with percentage terms, then change both limits and fees before delivery.
+foreach([['partially_paid','12.35','12.350000','1.240000','94.700000'],['paid_over','31.25','31.250000','3.130000','122.820000']] as [$status,$actual,$gross,$fee,$balance]){
+ $pdo->exec("UPDATE Currs SET cCASHINMin=10,cCASHINMax=40,cCASHINComis=10,cCASHINComisMin=0 WHERE cID=$usd");
+ [$variableId,$payment,$credentials]=nativePawCreate($usd);
+ $pdo->exec("UPDATE Currs SET cCASHINMin=0,cCASHINMax=0,cCASHINComis=0,cCASHINComisMin=2.50 WHERE cID=$usd");
+ $saved=DepositCheckout::prepare($db,1,$variableId,static fn()=>throw new LogicException('Reissued PAW invoice'));
+ financialAssert($saved['payment_reference']===$payment['order_id'],'checkout rereads original policy after currency edits');
+ $payment['status']=$status;$payment['fiat_amount']=$actual;
+ $verified=nativePawVerify($payment,$credentials);
+ $before=nativePawSnapshot();
+ foreach(['9.99','40.01'] as $outside){
+  $bad=nativePawVerify(array_replace($payment,['fiat_amount'=>$outside]),$credentials);
+  nativePawFailure(static fn()=>GatewaySettlement::settle($db,'PAW',$usd,$bad),'original amount limits');
+  financialAssert(nativePawSnapshot()===$before,'out-of-range payment creates no claim or credit');
+ }
+ $db->rejectWalletUpdate=true;
+ try{GatewaySettlement::settle($db,'PAW',$usd,$verified);throw new LogicException('Wallet failure accepted');}
+ catch(HScript\Finance\FinancialOperationException){financialAssert(nativePawSnapshot()===$before,'wallet failure rolls back changed gross and fee together');}
+ finally{$db->rejectWalletUpdate=false;}
+ $settled=GatewaySettlement::settle($db,'PAW',$usd,$verified);
+ financialAssert(!$settled->replayed && financialValue("SELECT oSum FROM Opers WHERE oID=$variableId")===$gross
+  && financialValue("SELECT oComis FROM Opers WHERE oID=$variableId")===$fee,'persist actual gross and rounded commission for '.$status);
+ financialWallet(1,$usd,$balance);
+ $after=nativePawSnapshot();
+ financialAssert(GatewaySettlement::settle($db,'PAW',$usd,$verified)->replayed && nativePawSnapshot()===$after,'replay uses settled fee without a second credit');
+ $pdo->exec("UPDATE Opers SET oComis=2.50 WHERE oID=$variableId");
+ nativePawFailure(static fn()=>GatewaySettlement::settle($db,'PAW',$usd,$verified),'replay requires the actual stored fee');
+ $pdo->prepare('UPDATE Opers SET oComis=? WHERE oID=?')->execute([$fee,$variableId]);
+ financialAssert(nativePawSnapshot()===$after,'conflicting stored fee cannot trigger another settlement');
+ financialArchivedReplay('PAW',$usd,$verified);
+}
 // The predecessor schema has no outgoing capability, even with stale request flags.
 $_currs[$usd]['cCASHOUTMode']=2;
 foreach([false,true]as$admin){$before=nativePawSnapshot();financialAssert(opOperCreate(1,'CASHOUT',$usd,'1',[],'Synthetic refusal',false,$admin)==='oper_disabled' && nativePawSnapshot()===$before,'predecessor schema refuses PAW withdrawal before any financial write');}

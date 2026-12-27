@@ -28,15 +28,11 @@ function opRegisterUserCheck(&$params, $uid = 0, $from_admin = false) // !!! Pas
 			return 'login_short';
 		if ($_cfg['Account_LoginRegx'] and !preg_match(StringHelper::exValue('/[^\s]+/', $_cfg['Account_LoginRegx']), $params['uLogin']))
 			return 'login_wrong';
-		if ($db->count('Users', 'uID<>?d and uLogin=?', array($uid, $params['uLogin'])) > 0)
-			return 'login_used';
 	}
 	if (StringHelper::sEmpty($params['uMail']))
 		return 'mail_empty';
 	if (!validMail($params['uMail']))
 		return 'mail_wrong';
-	if ($db->count('Users', 'uID<>?d and uMail=?', array($uid, $params['uMail'])) > 0)
-		return 'mail_used';
 	if (StringHelper::sEmpty($params['uLogin']) or $_cfg['Const_NoLogins'])
 		$params['uLogin'] = $params['uMail'];
 	if (StringHelper::sEmpty($params['aName']))
@@ -116,6 +112,12 @@ function opRegisterUserCheck(&$params, $uid = 0, $from_admin = false) // !!! Pas
 		else
 			unset($params['aSAnswer']);
 	}
+	// Validate the entire form before checking availability. Only the admin
+	// workflow needs to know which field has a conflict.
+	$loginUsed = !$_cfg['Const_NoLogins'] && $db->count('Users', 'uID<>?d and uLogin=?', array($uid, $params['uLogin'])) > 0;
+	$mailUsed = $db->count('Users', 'uID<>?d and uMail=?', array($uid, $params['uMail'])) > 0;
+	if ($loginUsed || $mailUsed)
+		return $from_admin ? ($loginUsed ? 'login_used' : 'mail_used') : 'multi_reg';
 	return true;
 }
 

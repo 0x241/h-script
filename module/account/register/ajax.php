@@ -1,23 +1,6 @@
 <?php
 
-require_once('module/auth.php');
-
-try 
-{
-
-	switch (_RQ('do'))
-	{
-	case 'chklogin':
-		echo(_RQ('login') ? $db->count('Users', 'uLogin=?', array(_RQ('login'))) : 0);
-		break;
-	case 'chkmail':
-		echo(_RQ('mail') ? $db->count('Users', 'uMail=?', array(_RQ('mail'))) : 0);
-		break;
-	}
-
-}
-catch (FormAbortException $e)
-{
-}
-
-?>
+// Retired availability checks. Keep the dispatcher route valid for older clients,
+// with the same empty response for every request and no membership lookup.
+header('Cache-Control: no-store');
+http_response_code(204);

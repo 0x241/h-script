@@ -18,6 +18,36 @@ HELPER = ROOT / "ci/docker-credential-hscript-ci"
 RUNNER = ROOT / "ci/run-test-suites.py"
 
 
+class ConfiguratorHealth(unittest.TestCase):
+    def test_password_volume(self):
+        config = json.loads(subprocess.check_output([
+            "docker", "compose", "--project-directory", str(ROOT),
+            "--env-file", str(ROOT / "docker/env.example"), "-f", str(ROOT / "docker-compose.yml"),
+            "config", "--format", "json",
+        ]))
+        kind, command = config["services"]["app"]["healthcheck"]["test"]
+        self.assertEqual(kind, "CMD-SHELL")
+        # Compose escapes dollars in its exported config. Stub the process check and HTTP.
+        command = command.replace("$$", "$")
+        with tempfile.TemporaryDirectory() as tmp:
+            password = Path(tmp) / "configurator-pass"
+            link = Path(tmp) / "pass"
+            link.symlink_to(password)
+            script = "php() { return 0; }\ncurl() { printf '%s' \"$4\"; }\n"
+            script += command.replace("/var/www/html/module/_config/pass", str(link))
+            for content in (None, "", "fixture"):
+                if content is not None:
+                    password.write_text(content)
+                for mode, allow in (("local", "0"), ("dev", "0"), ("development", "0"),
+                                    ("production", "0"), ("production", "1")):
+                    with self.subTest(mode=mode, allow=allow, content=content):
+                        env = dict(APP_ENV=mode, APP_DOMAIN="fixture.invalid", APP_CFG_LINK="custom",
+                                   ALLOW_EMPTY_CONFIGURATOR_PASSWORD=allow)
+                        url = subprocess.check_output(["/bin/sh", "-ec", script], env=env, text=True)
+                        admin = content or (mode == "production" and allow == "0")
+                        self.assertEqual(url, "http://127.0.0.1/" + ("custom?update" if admin else ""))
+
+
 class RegistryCredentials(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

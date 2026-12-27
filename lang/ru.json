@@ -612,6 +612,7 @@
     "account.avatar.choose": "Выбрать аватар",
     "account.avatar.empty": "выберите изображение",
     "account.avatar.invalid": "поддерживаются изображения JPEG, PNG и GIF",
+    "account.avatar.resolution": "слишком высокое разрешение изображения. Уменьшите ширину и высоту и попробуйте снова",
     "account.avatar.large": "файл слишком большой; максимум 5 МБ",
     "account.avatar.saved": "Аватар обновлен",
     "account.avatar.write": "не удалось сохранить изображение",
