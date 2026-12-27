@@ -10,19 +10,22 @@
 				<i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
 			</span>
 			<div class="min-w-0">
-				<h2 class="text-lg font-extrabold text-brand dark:text-white">Автономный режим планировщика</h2>
-				<p class="mt-1 max-w-3xl text-sm leading-6 text-gray-600 dark:text-gray-400">В Docker отдельный cron-контейнер уже вызывает планировщик раз в минуту. На shared hosting сначала добавьте команду ниже в раздел Cron/Планировщик панели хостинга с периодом «каждую минуту», а затем включите переключатель «Автономный вызов настроен».</p>
+				<h2 class="text-lg font-extrabold text-brand dark:text-white">{{ _t('admin.cron.title') }}</h2>
+				<p class="mt-1 max-w-3xl text-sm leading-6 text-gray-600 dark:text-gray-400">{{ _t('admin.cron.token') }}</p>
+				<p class="mt-2 max-w-3xl text-sm leading-6 text-gray-600 dark:text-gray-400">{{ _t('admin.cron.file') }}</p>
+				<code class="block overflow-x-auto whitespace-nowrap font-mono text-sm">X-HScript-Cron-Token: YOUR_CRON_TOKEN</code>
+				<p class="mt-2 max-w-3xl text-sm leading-6 text-gray-600 dark:text-gray-400">{{ _t('admin.cron.schedule') }}</p>
 			</div>
 		</div>
 		<form method="post" action="{{ _selfLink }}" class="shrink-0" data-cron-run>
 			{{ _getFormSecurity() }}
 			<button name="{{ getFormName() }}_btnrun" value="1" type="submit" class="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-5 py-3 text-sm font-extrabold text-blue-600 transition hover:border-blue-300 hover:bg-blue-50 dark:border-blue-500/30 dark:bg-[#151515] dark:text-blue-400 dark:hover:bg-blue-500/10">
-				<i class="fa-solid fa-play" aria-hidden="true"></i><span>Вызвать вручную</span>
+				<i class="fa-solid fa-play" aria-hidden="true"></i><span>{{ _t('admin.cron.manual') }}</span>
 			</button>
 		</form>
 	</div>
 	<div class="border-t border-blue-100 bg-white/70 px-6 py-4 dark:border-blue-500/20 dark:bg-[#111111]/60">
-		<code class="block overflow-x-auto whitespace-nowrap font-mono text-xs font-semibold text-gray-700 dark:text-gray-300">curl -fsS --max-time 50 -X POST -H "X-HScript-Cron-Token: $CRON_TOKEN" "{{ fullURL(moduleToLink('cron')) }}" &gt; /dev/null</code>
+		<code data-cron-command class="block overflow-x-auto whitespace-nowrap font-mono text-xs font-semibold text-gray-700 dark:text-gray-300">curl -q --proto '=https' -fsS --max-time 50 -X POST -H @/home/ACCOUNT/.hscript/cron.header -o /dev/null '{{ fullURL(moduleToLink('cron'), true)|replace({"'": "%27"}) }}'</code>
 	</div>
 </div>
 
@@ -33,7 +36,7 @@
 {% endif %}
 
 {% include "edit.twig" with {"values": cfg, "fields": {
-		'Enabled': ['C', 'Планировщик включен']
+		'Enabled': ['C', _t('admin.cron.enabled')]
 	} } %}
 
 {% if cfg.Enabled and cronlist %}
