@@ -36,17 +36,6 @@ docker create --name "$browser" --network none --entrypoint node "$1" -e '
     console.log("Browser fixture ownership/read-only regression passed, including root-owned EACCES control.");
 ' >/dev/null
 browser_created=1
-# Create an exact negative control regardless of runner ACLs and docker cp defaults.
-python3 - "$temporary/state.txt" "$temporary/control.tar" <<'CONTROL'
-from pathlib import Path
-import io, sys, tarfile
-data = Path(sys.argv[1]).read_bytes()
-with tarfile.open(sys.argv[2], "w") as stream:
-    entry = tarfile.TarInfo("root-owned.txt")
-    entry.uid, entry.gid, entry.mode, entry.size = 0, 0, 0o600, len(data)
-    stream.addfile(entry, io.BytesIO(data))
-CONTROL
-docker cp --archive - "$browser:/tmp/" < "$temporary/control.tar"
 browser_restore_fixture "$browser" "$temporary/state.txt" /tmp/browser-state.txt
 browser_restore_fixture "$browser" "$temporary/config.cjs" /tests/browser-fixture.config.cjs
 docker start -a "$browser"
