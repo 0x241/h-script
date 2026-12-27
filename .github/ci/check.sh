@@ -41,7 +41,7 @@ case "$task" in
     case "$arch" in amd64|arm64) ;; *) exit 1 ;; esac
     docker buildx build --load --provenance=false --target app --build-arg APP_VERSION="$(cat VERSION)" --build-arg VCS_REF="$CI_COMMIT_SHA" \
       --build-arg BUILD_DATE="$(git show -s --format=%cI HEAD)" -t "hscript:$CI_COMMIT_SHA" .
-    docker save > dist/app.tar "hscript:$CI_COMMIT_SHA"
+    docker save "hscript:$CI_COMMIT_SHA" > dist/app.tar
     sc_init
     cp dist/app.tar "$SC_WORK/app.tar"
     chmod 600 "$SC_WORK/app.tar"

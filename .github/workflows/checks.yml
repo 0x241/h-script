@@ -1,5 +1,7 @@
 name: H-Script checks
 on:
+  push:
+    branches: [stage]
   pull_request:
     branches: [main, stage]
   workflow_dispatch:
@@ -7,8 +9,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: checks-${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
 jobs:
   policies:
     name: ${{ matrix.task }}
