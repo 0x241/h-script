@@ -52,6 +52,12 @@ $check($router->parse('zz/news/')['locale'] === 'zz' && !$router->supports('zz')
 $query = ['page' => '2', 'utm_source' => 'email', 'ref' => 'alice', 'url' => '//evil.test', 'lang' => 'ru'];
 $check($router->url('news', 'news', 'en', $query, 'ref') === 'en/news/?page=2&utm_source=email&ref=alice', 'Safe redirect query');
 $check($router->url('news', 'news', 'en', $query, 'ref', true) === 'en/news/?page=2', 'Canonical preserves pagination only');
+$firstPage = ['page' => '1'] + $query;
+$check($router->url('news', 'news', 'ru', $firstPage, 'ref') === 'ru/news/?utm_source=email&ref=alice', 'First page keeps attribution');
+$check($router->url('news', 'news', 'ru', $firstPage, 'ref', true) === 'ru/news/', 'First page canonical omits attribution and page');
+$check($router->url('faq', 'faq', 'en', ['page' => 1]) === 'en/faq/', 'Integer first page uses base URL');
+$check($router->url('review', 'reviews', 'en', ['page' => 1, 'sort' => 'nTS0']) === 'en/reviews/?sort=nTS0', 'First page keeps sort');
+$check($router->url('news/show', 'show', 'en', ['id' => '1'], '', true) === 'en/show/?id=1', 'Article ID one is preserved');
 $check($router->url('news/show', 'show', 'en', ['id' => '42']) === 'en/show/?id=42', 'News query ID');
 $slug = 'show/42/%D0%BD%D0%BE%D0%B2%D0%BE%D1%81%D1%82%D1%8C';
 $check($router->parse('ru/' . $slug)['id'] === '42', 'Encoded slug ID');

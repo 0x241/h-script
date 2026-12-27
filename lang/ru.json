@@ -1,6 +1,5 @@
 {
     "calc.limit.text": "Параметры превышают пределы калькулятора. Уменьшите сумму или число начислений.",
-    "about.title": "О проекте",
     "configurator.update.recovery.kind_backup": "Отчёт recovery-комплекта (БД и файлы)",
     "configurator.update.recovery.kind_drill": "Проверка восстановления",
     "configurator.update.recovery.kind_backup_archive": "Резервный архив",

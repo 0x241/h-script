@@ -165,7 +165,6 @@ $_rwlinks = array(
 
 	'udp/intro' => array('intro', 'audience' => 'indexable public', 'indexable' => true, 'sitemap' => array('changefreq' => 'yearly', 'priority' => '0.4')),
 	'udp/rules' => array('rules', 'audience' => 'indexable public', 'indexable' => true, 'sitemap' => array('changefreq' => 'yearly', 'priority' => '0.4')),
-	'udp/about' => array('about', 'audience' => 'indexable public', 'indexable' => true, 'sitemap' => array('changefreq' => 'yearly', 'priority' => '0.4')),
 
 
     // Captcha

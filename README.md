@@ -1206,7 +1206,7 @@ throughout the indexing migration. Locale URLs override visitor preferences.
 | `/news`, `/news/` | `/<primary>/news/` |
 | `/show/<id>/<slug>` | `/<primary>/show/<id>/<slug>/` |
 | `/show?id=<id>` | `/<primary>/show/?id=<id>` |
-| `/faq`, `/reviews`, `/rules`, `/about` (with or without trailing slash) | `/<primary>/<same-alias>/` |
+| `/faq`, `/reviews`, `/rules` (with or without trailing slash) | `/<primary>/<same-alias>/` |
 | `/intro`, `/intro/` | `/<primary>/intro/` (only indexable while intro is enabled) |
 
 GET/HEAD use 301; other methods use 308 to preserve form bodies. Safe functional
