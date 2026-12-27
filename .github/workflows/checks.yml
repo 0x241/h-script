@@ -1,7 +1,5 @@
 name: H-Script checks
 on:
-  push:
-    branches: [stage]
   pull_request:
     branches: [main, stage]
   workflow_dispatch:
@@ -9,8 +7,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
-  cancel-in-progress: false
+  group: checks-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   policies:
     name: ${{ matrix.task }}
@@ -81,6 +79,7 @@ jobs:
       - run: bash .github/ci/check.sh ${{ matrix.suite }}
   daybreak:
     name: Daybreak status
+    if: vars.DAYBREAK_APP_ID != '' && vars.DAYBREAK_CHECK_NAME != ''
     runs-on: ubuntu-24.04
     permissions:
       checks: read
@@ -89,7 +88,7 @@ jobs:
       - name: Look up existing reports for the exact revision
         env:
           GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          REVISION: ${{ github.event.pull_request.number || github.ref }}
           APP_ID: ${{ vars.DAYBREAK_APP_ID }}
           CHECK_NAME: ${{ vars.DAYBREAK_CHECK_NAME }}
         run: |
