@@ -1,6 +1,5 @@
 {
     "calc.limit.text": "Los parámetros superan los límites de la calculadora. Reduzca el importe o el número de abonos.",
-    "about.title": "Acerca del proyecto",
     "account.detach.confirm": "Confirm detachment account '{{domain}}'",
     "account.detach.link": "detach",
     "admin.category.default": "Other",

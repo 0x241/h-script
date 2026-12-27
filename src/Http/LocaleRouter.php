@@ -169,6 +169,9 @@ final class LocaleRouter
         foreach ($keys as $key) {
             $value = $query[$key] ?? null;
             if (is_scalar($value) && preg_match('/^[1-9][0-9]{0,9}$/D', (string)$value)) {
+                if ($key === 'page' && (string)$value === '1') {
+                    continue;
+                }
                 $safe[$key] = (string)$value;
             }
         }

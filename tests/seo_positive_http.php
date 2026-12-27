@@ -98,6 +98,8 @@ foreach ($_rwlinks as $module => $route) {
         }
     }
 }
+sort($sitemapStaticPaths);
+$check($sitemapStaticPaths === ['', 'contacts/', 'faq/', 'news/', 'reviews/', 'rules/'], 'Expected static sitemap routes with intro disabled');
 foreach ($sitemapStaticPaths as $routePath) {
     $samePaths = array_fill_keys($locales, $routePath);
     // Installer seeds unmarked legacy FAQ entries; only configured primary is indexable.
@@ -107,6 +109,19 @@ foreach ($sitemapStaticPaths as $routePath) {
         $expectedSitemap[$httpsRoot . $locale . '/' . $routePath] = $alternates;
     }
 }
+$retiredPaths = ['/about', '/about/', '/en/about', '/en/about/', '/ru/about', '/ru/about/'];
+foreach ($retiredPaths as $path) {
+    $run([$path => [$path]]);
+    $response = $results[$path];
+    $check($response['status'] === 404 && !preg_match('/^Location:/mi', $response['headers']), 'Direct 404 without Location: ' . $path);
+}
+$checkPublicLink = static function (string $url) use ($rootPath, $retiredPaths, $check): void {
+    $path = (string)parse_url($url, PHP_URL_PATH);
+    if (str_starts_with($path, $rootPath)) {
+        $path = substr($path, strlen($rootPath));
+    }
+    $check(!in_array('/' . ltrim($path, '/'), $retiredPaths, true), 'Retired About link: ' . $url);
+};
 $run(['root' => ['/'], 'sitemap' => ['/sitemap.xml'], 'robots' => ['/robots.txt']]);
 $check($results['root']['status'] === 301 && $relative($results['root']['location']) === '/' . $primary . '/', 'Legacy root redirects once to fixture primary locale');
 $baselineSitemap = $results['sitemap'];
@@ -122,12 +137,14 @@ $entries = [];
 $sitemapItemIdsByLocale = array_fill_keys($locales, []);
 foreach ($xpath->query('/s:urlset/s:url') as $node) {
     $url = $xpath->evaluate('string(s:loc)', $node);
+    $checkPublicLink($url);
     $check(str_starts_with($url, $httpsRoot) && !isset($entries[$url]), 'Unique HTTPS installation URL');
     $alternates = [];
     foreach ($xpath->query('x:link', $node) as $link) {
         $lang = $link->getAttribute('hreflang');
         $check(!isset($alternates[$lang]) && $link->getAttribute('rel') === 'alternate', 'Unique sitemap alternate');
         $alternates[$lang] = $link->getAttribute('href');
+        $checkPublicLink($alternates[$lang]);
     }
     $entries[$url] = $alternates;
     if (preg_match('~^/([^/]+)/show/([0-9]+)/~', $relative($url), $item)) {
@@ -151,13 +168,16 @@ foreach ($locales as $locale) {
 }
 $requestCount = count($results);
 $results = [];
-$fingerprint = static function (string $html) use ($parse, $check): array {
+$fingerprint = static function (string $html) use ($parse, $check, $checkPublicLink): array {
     $document = new DOMDocument();
     $previous = libxml_use_internal_errors(true);
     $document->loadHTML('<?xml encoding="utf-8"?>' . $html);
     libxml_clear_errors();
     libxml_use_internal_errors($previous);
     $xpath = new DOMXPath($document);
+    foreach ($xpath->query('//link[@hreflang]/@href | //nav//a/@href | //footer//a/@href') as $href) {
+        $checkPublicLink($href->value);
+    }
     $main = $xpath->query('//main');
     $check($main->length === 1, 'Exactly one main content element');
     // Forms contain per-session CSRF tokens. Compare visible content and metadata, not secrets.
@@ -166,7 +186,7 @@ $fingerprint = static function (string $html) use ($parse, $check): array {
     }
     return [$parse($html), preg_replace('/\s+/u', ' ', trim($main->item(0)->textContent))];
 };
-$extractNewsIds = static function (string $html, string $locale) use ($relative, $check, $expectedArticles): array {
+$extractNewsIds = static function (string $html, string $locale, int $page) use ($relative, $check, $expectedArticles): array {
     $document = new DOMDocument();
     $previous = libxml_use_internal_errors(true);
     $document->loadHTML('<?xml encoding="utf-8"?>' . $html);
@@ -174,18 +194,26 @@ $extractNewsIds = static function (string $html, string $locale) use ($relative,
     libxml_use_internal_errors($previous);
     $xpath = new DOMXPath($document);
     $ids = [];
+    $hasFirstPageLink = false;
     foreach ($xpath->query('//main//a[@href]') as $node) {
         $href = trim($node->getAttribute('href'));
         if ($href === '' || str_starts_with($href, '#') || preg_match('~^(?:javascript|mailto|tel):~i', $href)) {
             continue;
         }
         $rel = (str_starts_with($href, '/') || preg_match('~^https?://~i', $href)) ? $relative($href) : '/' . ltrim($href, '/');
+        if ($rel === '/' . $locale . '/news/') {
+            $hasFirstPageLink = true;
+        }
+        $check(!preg_match('~[?&]page=1(?:&|#|$)~', $rel), 'Redundant first-page link: ' . $rel);
         if (preg_match('~^/' . preg_quote($locale, '~') . '/show/([0-9]+)(?:/|$)~', $rel, $match)) {
             $id = (int)$match[1];
             $check(isset($expectedArticles[$id]), 'Unexpected article ID in listing: ' . $rel);
             $check($rel === '/' . $locale . '/' . $expectedArticles[$id]['paths'][$locale], 'Article listing link uses exact localized path: ' . $rel);
             $ids[$id] = true;
         }
+    }
+    if ($page === 2 && $expectedArticles) {
+        $check($hasFirstPageLink, 'Second news page links back to the base listing: ' . $locale);
     }
     $list = array_keys($ids);
     sort($list);
@@ -245,7 +273,7 @@ foreach ($locales as $locale) {
         $check($seo['language'] === $locale, 'News listing language: ' . $url);
         $check($seo['canonical_count'] === 1 && $seo['canonical'] === $httpsRoot . $locale . '/' . $path, 'Exact news listing canonical: ' . $url);
         $check($seo['alternates'] === $expectedAlternates(array_fill_keys($locales, $path)), 'Exact news listing hreflang: ' . $url);
-        $foundIds = $extractNewsIds($response['body'], $locale);
+        $foundIds = $extractNewsIds($response['body'], $locale, $page);
         $check(count($foundIds) === count($expectedPageIds) && $foundIds === $expectedPageIds, 'Exact news listing IDs on ' . $url);
         foreach ($foundIds as $id) {
             $seenListingIds[$id] = true;
@@ -282,6 +310,10 @@ foreach ($locales as $locale) {
     foreach ($localePaths as $path) {
         $url = '/' . $locale . '/' . $path;
         $cases = ['baseline' => [$url]];
+        if (in_array($path, ['news/', 'faq/', 'reviews/'], true)) {
+            // Compare rendered content, canonical, all alternates and language links with the base URL.
+            $cases['first-page'] = [$url . '?page=1'];
+        }
         foreach (array_merge([''], $locales) as $cookie) {
             foreach (array_merge(['', 'zz;q=1,*;q=0.1'], $locales) as $accept) {
                 $cases['matrix:' . $cookie . ':' . $accept] = [$url, $cookie === '' ? '' : 'lang=' . $cookie, $accept];

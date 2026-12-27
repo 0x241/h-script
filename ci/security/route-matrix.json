@@ -102,7 +102,6 @@
     {"route": "confirm/admin/setup","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "controller-specific","csrf": "form-certificate","response": "redirect or 403"},
     {"route": "udp/intro","method": "GET","auth": "public","min_level": null,"ownership": "none","demo": "read-only","csrf": "none","response": "200"},
     {"route": "udp/rules","method": "GET","auth": "public","min_level": null,"ownership": "none","demo": "read-only","csrf": "none","response": "200"},
-    {"route": "udp/about","method": "GET","auth": "public","min_level": null,"ownership": "none","demo": "read-only","csrf": "none","response": "200"},
     {"route": "captcha","method": "GET","auth": "public","min_level": null,"ownership": "none","demo": "read-only","csrf": "none","response": "image"},
     {"route": "captcha/setup","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "controller-specific","csrf": "form-certificate","response": "redirect or 403"},
     {"route": "_cfg?login","method": "GET, POST","auth": "public-authentication","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "configurator-one-time-token","response": "HTML redirect or 4xx"},

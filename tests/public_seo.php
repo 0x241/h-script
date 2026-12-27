@@ -48,6 +48,14 @@ $check($ru['alternates'] === $en['alternates'], 'Reciprocal identical cluster');
 $check($ru['alternates']['x-default'] === $ru['canonical'], 'Primary x-default');
 $check($ru['languages']['en'] === 'en/news/?page=2&utm_source=mail&ref=alice', 'Direct language switch preserves safe parameters');
 $check(!isset($ru['alternates']['de']), 'Unavailable language excluded');
+$first = PublicSeo::metadata($router, 'https://example.test/cms/', 'news', 'news/', 'en', ['ru', 'en'], ['page' => '1'] + $query, 'ref');
+$check($first['canonical'] === 'https://example.test/cms/en/news/', 'First page uses base canonical');
+$check($first['alternates'] === [
+    'ru' => 'https://example.test/cms/ru/news/',
+    'en' => 'https://example.test/cms/en/news/',
+    'x-default' => 'https://example.test/cms/ru/news/',
+], 'First page uses base alternates including x-default');
+$check($first['languages']['ru'] === 'ru/news/?utm_source=mail&ref=alice', 'First page switch keeps attribution');
 $incomplete = PublicSeo::metadata($router, 'https://example.test/', 'news', 'news/', 'en', ['ru']);
 $check(!$incomplete['indexable'] && $incomplete['alternates'] === [], 'Untranslated current page is noindex without alternates');
 $noindex = PublicSeo::metadata($router, 'https://example.test/', 'news', 'news/', 'en', ['ru', 'en'], [], '', false);

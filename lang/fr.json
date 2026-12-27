@@ -1,6 +1,5 @@
 {
     "calc.limit.text": "Les paramètres dépassent les limites du calculateur. Réduisez le montant ou le nombre de versements.",
-    "about.title": "À propos du projet",
     "account.detach.confirm": "Confirm detachment account '{{domain}}'",
     "account.detach.link": "detach",
     "admin.category.default": "Other",
