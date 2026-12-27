@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Runs only on an approved release from protected main.
 set -euo pipefail
+# This is a hosted Linux Actions job. Older shells handle failed tests differently.
+if (( BASH_VERSINFO[0] < 5 )) || [[ ${GITHUB_ACTIONS:-} != true || ${RUNNER_OS:-} != Linux ]]; then
+  echo 'Use the protected release workflow on a Linux runner with Bash 5+' >&2
+  exit 1
+fi
 umask 077
 [[ $GITHUB_REF == refs/heads/main && $GITHUB_REPOSITORY == 0x241/h-script ]]
 [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
@@ -9,6 +14,7 @@ version=$(cat VERSION)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && v$version == "$RELEASE_TAG" ]]
 # Require an existing, reviewed lightweight tag pointing to the tested main commit.
 [[ $(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha) == "$GITHUB_SHA" ]]
+: "${DOCKERHUB_TOKEN:?Docker Hub release token missing}" "${GH_TOKEN:?GitHub token missing}"
 source ci/supply-chain/common.sh
 export DOCKER_CONFIG
 DOCKER_CONFIG=$(mktemp -d)
