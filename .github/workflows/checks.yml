@@ -1,0 +1,116 @@
+name: H-Script checks
+on:
+  pull_request:
+    branches: [main, stage]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  policies:
+    name: ${{ matrix.task }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [validate, composer, npm, source, boundary, archive]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/ci/check.sh ${{ matrix.task }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.task != 'validate'
+        with:
+          name: report-${{ matrix.task }}
+          path: |
+            dist/evidence/
+            dist/*.tar.gz
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
+  build:
+    name: Image ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/ci/check.sh image
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: image-${{ matrix.arch }}
+          path: |
+            dist/app.tar
+            dist/evidence/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+  integration:
+    name: ${{ matrix.suite }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [components, mysql84, mariadb1011, mariadb114, browser-a, browser-b]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: image-amd64
+          path: dist
+      - run: bash .github/ci/check.sh ${{ matrix.suite }}
+  daybreak:
+    name: Daybreak status
+    runs-on: ubuntu-24.04
+    permissions:
+      checks: read
+    timeout-minutes: 2
+    steps:
+      - name: Look up existing reports for the exact revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          APP_ID: ${{ vars.DAYBREAK_APP_ID }}
+          CHECK_NAME: ${{ vars.DAYBREAK_CHECK_NAME }}
+        run: |
+          if [[ ! "$APP_ID" =~ ^[0-9]+$ || -z "$CHECK_NAME" ]]; then
+            echo "Daybreak is not configured. No scan was requested." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/commits/$REVISION/check-runs?app_id=$APP_ID&per_page=100" > checks.json
+          result=$(jq -r '[.check_runs[] | select(.head_sha == env.REVISION and .name == env.CHECK_NAME and (.app.id|tostring) == env.APP_ID)] | max_by(.id) | .conclusion // .status // "unavailable"' checks.json)
+          echo "Daybreak for $REVISION — $result" >> "$GITHUB_STEP_SUMMARY"
+  acceptance:
+    name: H-Script acceptance
+    needs: [policies, build, integration]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require all matrices to pass
+        env:
+          POLICIES: ${{ needs.policies.result }}
+          BUILD: ${{ needs.build.result }}
+          INTEGRATION: ${{ needs.integration.result }}
+        run: |
+          test "$POLICIES" = success
+          test "$BUILD" = success
+          test "$INTEGRATION" = success
