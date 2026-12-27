@@ -1,0 +1,40 @@
+name: Publish H-Script
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag on the current main commit
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: public-hscript-release
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && github.repository == '0x241/h-script'
+    uses: ./.github/workflows/checks.yml
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: release
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: artifacts
+      - name: Sign verified artifacts and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: bash .github/ci/publish.sh

@@ -20,6 +20,9 @@ printf '%s\n' 'module.exports = { fixture: "synthetic" };' > "$temporary/config.
 docker create --name "$browser" --network none --entrypoint node "$1" -e '
     const fs = require("node:fs"), assert = require("node:assert/strict");
     assert.notEqual(process.getuid(), 0);
+    const control = fs.statSync("/tmp/root-owned.txt");
+    assert.equal(control.uid, 0);
+    assert.equal(control.mode & 0o777, 0o600);
     assert.throws(() => fs.readFileSync("/tmp/root-owned.txt"), {code:"EACCES"});
     for (const path of ["/tmp/browser-state.txt", "/tests/browser-fixture.config.cjs"]) {
         const stat = fs.statSync(path);
@@ -33,7 +36,6 @@ docker create --name "$browser" --network none --entrypoint node "$1" -e '
     console.log("Browser fixture ownership/read-only regression passed, including root-owned EACCES control.");
 ' >/dev/null
 browser_created=1
-docker cp "$temporary/state.txt" "$browser:/tmp/root-owned.txt"
 browser_restore_fixture "$browser" "$temporary/state.txt" /tmp/browser-state.txt
 browser_restore_fixture "$browser" "$temporary/config.cjs" /tests/browser-fixture.config.cjs
 docker start -a "$browser"
