@@ -184,7 +184,9 @@ PY
         self.assertEqual(result.returncode, 0, result.stderr)
         events = [json.loads(line) for line in Path(self.env["EVENTS"]).read_text().splitlines()]
         active = peak = 0
-        for event in sorted(events, key=lambda e: e["time"]):
+        # Each record is appended in one write. On macOS before Python 3.10,
+        # monotonic() has a separate origin per worker process.
+        for event in events:
             active += 1 if event["kind"] == "start" else -1
             peak = max(peak, active)
         self.assertEqual((peak, active), (2, 0))
