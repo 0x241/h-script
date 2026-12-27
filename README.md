@@ -61,6 +61,9 @@ APP_ENV=production
 APP_DEBUG=0
 APP_DOMAIN=example.com
 APP_SYS_ID=change-me-stable-secret
+# Fill both with independently generated secrets before starting.
+APP_DATA_KEY=
+CRON_TOKEN=
 APP_SYS_MAIL=admin@example.com
 APP_BIND_IP=127.0.0.1
 APP_EXTERNAL_NETWORK=external-proxy-network
@@ -72,6 +75,12 @@ CONFIGURATOR_PASSWORD=change-me-configurator-password
 TURNSTILE_SITE_KEY=change-me-site-key
 TURNSTILE_SECRET_KEY=change-me-secret-key
 ```
+
+Replace all placeholders before starting. For new installations generate
+`APP_DATA_KEY` and `CRON_TOKEN` independently, for example with two separate
+runs of `openssl rand -hex 32`. Save both in the host's private `.env` (mode
+`0600`). The [key and cron guide](#keys-and-cron-on-shared-hosting) explains
+what each value protects and how to preserve it during updates.
 
 The release workflow publishes the same digest as `ghcr.io/0x241/h-script:1.0.10`.
 Both public packages should allow end users to pull without `docker login`. A private GHCR
@@ -302,11 +311,9 @@ location ~ \.php$ {
 ```
 
 Open `https://example.com/_cfg`, configure the database, and run the initial
-installation. Add a scheduler call every minute:
-
-```cron
-* * * * * curl -fsS --max-time 50 -X POST -H "X-HScript-Cron-Token: $CRON_TOKEN" https://example.com/cron >/dev/null
-```
+installation. Use the [key and cron guide](#keys-and-cron-on-shared-hosting)
+below. For PHP-FPM, configure the variables for the site's pool. In a user
+crontab prepend `* * * * * ` to the command shown in step 3.
 
 If Redis is unavailable, set `REDIS_ENABLED=0`; the application continues
 without cache. Otherwise configure `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`,
@@ -348,21 +355,135 @@ Installation procedure:
 4. Confirm that `.htaccess` is active and private files return HTTP 403.
 5. Open `/_cfg`, save the database connection, and run initial installation.
 6. Restrict configuration files to `0640`.
-7. Set a random `CRON_TOKEN` of at least 32 characters in the PHP environment and hosting scheduler. Configure the scheduler to POST to `/cron` with the `X-HScript-Cron-Token` header every minute.
-8. Open **Admin > Settings > Scheduler**, enable the scheduler,
-   save it, and use the manual trigger once. The manual button submits an
-   administrator form with CSRF protection; it does not expose `CRON_TOKEN`.
-9. Confirm that at least one module timestamp changes in scheduler statistics.
-10. Test registration, login, mail delivery, and Turnstile over HTTPS.
+7. [Configure the encryption key and cron token](#keys-and-cron-on-shared-hosting)
+   before saving provider credentials. Enable the scheduler and check its statistics.
+8. Test registration, login, mail delivery, and Turnstile over HTTPS.
 
 Before an upgrade, back up MySQL, `upload/`, `_config.php`, and
-`module/_config/pass`. Prefer the authenticated Configurator update page and an
+`module/_config/pass`. Preserve your private key files and PHP environment
+settings separately. Prefer the authenticated Configurator update page and an
 official shared-hosting release archive: it verifies the archive, preserves
 declared runtime paths, creates a verified backup before database changes, and
 leaves a stopped run resumable. Never delete runtime data or use auto-install as
 an updater. For CLI diagnosis use `php bin/update.php status`; test SQL recovery
 against a separate empty database with `php bin/backup.php restore` before any
 live restore.
+
+### Keys and cron on shared hosting
+
+**Use two independent random values.** You create both. There is no default
+cron token to look up in the admin panel.
+
+| Value | Where to put it | What it does |
+| --- | --- | --- |
+| `APP_DATA_KEY` | Save the key in a private file. Set `APP_DATA_KEY_FILE` to its absolute path in web PHP. | Encrypts saved integration credentials. Keep the original key across updates and restores. |
+| `CRON_TOKEN` | Set the raw token in web PHP. Put the same token in the scheduler's private HTTP header file. | Authorizes `POST /cron`. It must be at least 32 characters. |
+
+**Existing installation?** Back up the current key separately from the database
+and reuse it. Replacing it can make stored secrets unreadable. A missing cron
+token can be replaced on both sides without changing the encryption key.
+
+#### 1. Create the files
+
+Choose a private directory outside **all** web roots, for example
+`/home/ACCOUNT/.hscript` next to `public_html`. Replace `ACCOUNT` with your
+account name and use the absolute paths shown by your host. The examples assume
+PHP and cron run as the account owner. Use permissions `0700` on the directory
+and `0600` on both files. Ask the host for private access if the users differ.
+
+**Hosting panel, no SSH.** In a password manager generate two separate random
+64-character hexadecimal strings. Save the first alone in `hscript.key`.
+Create `cron.header` with a single line, replacing `YOUR_CRON_TOKEN` with the
+second string. Use plain text without quotes or a byte order mark.
+
+```text
+X-HScript-Cron-Token: YOUR_CRON_TOKEN
+```
+
+**Alternatively, with SSH.** For a fresh installation only, run this once.
+It stops if the directory already exists and does not print either secret.
+
+```sh
+(
+  set -euC
+  umask 077
+  dir="$HOME/.hscript"
+  mkdir -m 700 "$dir"
+  openssl rand -base64 32 > "$dir/hscript.key"
+  token=$(openssl rand -hex 32)
+  printf 'X-HScript-Cron-Token: %s\n' "$token" > "$dir/cron.header"
+  unset token
+  chmod 600 "$dir/hscript.key" "$dir/cron.header"
+)
+```
+
+#### 2. Configure web PHP
+
+In the host's private PHP environment settings, set `APP_DATA_KEY_FILE` to
+`/home/ACCOUNT/.hscript/hscript.key` and `CRON_TOKEN` to just the value after
+the space in `cron.header`. Do not include the header name, quotes or a newline.
+Apply the settings to the site's PHP process. A shell export or a copied Docker
+`.env` does not configure a shared installation.
+
+If the host supports Apache `mod_env` and passes `SetEnv` to PHP, the directives
+are shown below. Prefer private server configuration. The path directive can
+also go in the site's `.htaccess` beside `rw.php`. Only put the token there if
+the host protects that file from downloads and other accounts. Never commit it
+or keep editor copies in the site. Recheck local directives after updates.
+
+```apache
+SetEnv APP_DATA_KEY_FILE "/home/ACCOUNT/.hscript/hscript.key"
+SetEnv CRON_TOKEN "YOUR_CRON_TOKEN"
+```
+
+Use one configuration method per value. If PHP cannot read private files,
+a protected `APP_DATA_KEY` environment value can replace `APP_DATA_KEY_FILE`.
+The HTTP endpoint reads `CRON_TOKEN` directly. It does not read `CRON_TOKEN_FILE`.
+The scheduler runs separately and cannot rely on inheriting Apache variables.
+
+#### 3. Schedule and verify
+
+Set the hosting panel to **every minute** (`* * * * *`). Paste only the command
+in the command field. Replace the example path and URL with your own. Use the
+final HTTPS URL, including the installation subdirectory if applicable. With
+curl 7.55.0 or later, `-H @file` reads the header without exposing the token
+in the command. Use the full path to curl if required by the host.
+
+```sh
+curl -q --proto '=https' -fsS --max-time 50 -X POST -H @/home/ACCOUNT/.hscript/cron.header -o /dev/null 'https://example.invalid/cron'
+```
+
+In **Admin > Settings > Scheduler**, enable the scheduler and save. Record
+a module's last run, wait for its next scheduled interval and refresh without
+clicking **Run manually**. A successful manual run only tests the admin path.
+An empty HTTP response is normal. HTTP success alone does not prove that the
+jobs finished.
+
+| Symptom | What to check |
+| --- | --- |
+| Asked to configure `APP_DATA_KEY` | Check the absolute path, PHP file permissions, `open_basedir` and PHP OpenSSL. Restore the original key if encrypted settings already exist. |
+| HTTP 403 | Check POST, the exact header and raw token on the PHP side. Verify that the host forwards the header. |
+| Redirect or 404 | Use the final HTTPS host and correct path. Check rewrite rules. Do not follow redirects with this header or disable TLS verification. |
+| HTTP 500 after `SetEnv` | Undo only the new directives and ask the provider to set the variables for PHP. |
+| Last run stays unchanged | Check the enable switch, module interval, hosting cron log, curl path and version, and header file ownership. |
+
+Keep secrets out of URLs, support messages, verbose traces and public files.
+Rotate a disclosed cron token in PHP and the header file together.
+
+#### Other credentials
+
+- Create a dedicated MySQL user in the host panel. Enter its credentials in
+  `/_cfg`. The configurator writes the installation ID into `_config.php`.
+  Preserve this file and `module/_config/pass`. Set different passwords for
+  the configurator and the administrator account.
+- Obtain Turnstile keys from Cloudflare for the site domain. Only the site
+  key is public. Enter SMTP credentials from your mail host and payment/API
+  credentials from each provider in their respective settings after configuring
+  the data key. Keep provider credentials separate from both local secrets.
+- Docker Compose passes `CRON_TOKEN` to the app and its cron service. Configure
+  `APP_DATA_KEY` separately in protected host settings. Do not add a second
+  scheduled call. For deployment via CI, provision runtime secrets on the
+  target host, outside the image and build logs.
 
 ## Docker environment variables
 
