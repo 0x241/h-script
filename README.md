@@ -408,14 +408,14 @@ The complete reference is `docker/env.example`.
 Docker database credentials are read directly from environment variables or
 mounted secret files and are not persisted in `_config.php`.
 
-For staging, create an environment-scoped GitLab variable named `APP_BIND_IP`
+For staging, set the host environment variable `APP_BIND_IP`
 with the server's Tailscale IPv4 (normally in `100.64.0.0/10`). Compose then
 publishes `${APP_PORT}` only on that address. Keep the `127.0.0.1` default when
 the port should be reachable only from the host; the external proxy network can
 still reach the `app` service directly on container port 80.
 
 When a separate Nginx/Authelia gateway reaches H-Script over Tailscale, also
-create the environment-scoped GitLab variable `TRUSTED_PROXY_CIDRS` with the
+set the host environment variable `TRUSTED_PROXY_CIDRS` with the
 gateway's exact Tailscale address and `/32` suffix. It is not a secret and does
 not need masking, but it should be protected with the deployment environment.
 Do not use the whole Tailscale or private-network range.
@@ -446,7 +446,7 @@ machine-route exclusions have complete copy-ready examples in
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB` | Redis connection. |
 | `REDIS_PASSWORD`, `REDIS_PREFIX` | Redis password and key prefix. |
 | `CRON_ENABLED` | Enables the separate Compose `cron` service. |
-| `CRON_TOKEN` | Required random secret (at least 32 characters) shared by the application and scheduler; set it as a protected GitLab variable for staging deployment. |
+| `CRON_TOKEN` | Required random secret (at least 32 characters) shared by the application and scheduler; set it as a protected host secret for staging deployment. |
 | `CRON_INTERVAL_SECONDS` | Scheduler interval; defaults to 60 seconds. |
 | `CRON_URL`, `CRON_HOST_HEADER` | Internal scheduler URL and optional Host header. |
 | `CRON_TIMEOUT_SECONDS`, `CRON_START_DELAY_SECONDS` | Per-call timeout and initial delay. |
@@ -514,7 +514,7 @@ operate; H-Script does not copy backups to another server or encrypt archives.
 | `INTEGRITY_SCAN_MAX_FILES`, `INTEGRITY_SCAN_MAX_FINDINGS` | Hard limits for scanned files and persisted findings. |
 | `INTEGRITY_NOTIFY` | `1` sends one generic administrator notification for each new critical change set. |
 
-After the first successful installation, the following GitLab variables are no
+After the first successful installation, the following bootstrap variables are no
 longer needed: `APP_INSTALL_FORCE` (removed completely), `APP_AUTO_INSTALL`, and
 all `INSTALL_*` bootstrap variables. `APP_AUTO_INSTALL` may instead remain
 explicitly set to `0`. Variables whose names start with `UPDATE_` are current
@@ -545,25 +545,14 @@ Sensitive values support Docker-style `*_FILE` variants, including
 `INSTALL_MAIL_PASSWORD_FILE`. Do not set a plain value and its `_FILE` variant
 at the same time.
 
-#### Session variable in GitLab
+#### Session settings on the host
 
-The staging job requires `APP_DATA_KEY`; use a protected, masked value of at
-least 32 random bytes and never rotate it without re-encrypting saved payment
-and wallet parameters. It also forwards `SESSION_GC_MAXLIFETIME`; add that value
-when the server-side lifetime should be explicit in GitLab:
+Keep `APP_DATA_KEY` stable in protected host storage. Use at least 32 random
+bytes. Changing it requires re-encrypting stored payment and wallet parameters.
+Set `SESSION_GC_MAXLIFETIME=2592000` for an explicit 30-day session lifetime.
+Configure ePochta through **Admin > Settings > SMS**.
 
-| Variable | Recommended value | GitLab type | Visibility | Protected | Expand variable reference |
-| --- | --- | --- | --- | --- | --- |
-| `APP_DATA_KEY` | output of `openssl rand -base64 32` | Variable | Masked | Yes | Off |
-| `SESSION_GC_MAXLIFETIME` | `2592000` | Variable | Visible | Yes | Off |
-
-Use environment scope `staging` (and a separate production-scoped value when a
-production deploy job is added). This value is not a secret. No new CI/CD
-variables are required for ePochta: its API v3 public/private keys are stored
-through **Admin > Settings > SMS**, and an empty private-key field preserves the
-already configured secret.
-
-#### Initial mail variables in GitLab
+#### Initial mail settings
 
 Mail variables seed `Cfg` only during the first empty-database bootstrap with
 `APP_AUTO_INSTALL=1`. With `APP_AUTO_INSTALL=0`, redeployment does not overwrite
@@ -571,37 +560,13 @@ mail settings changed in administration. Existing installations should either
 keep using **Admin > Settings > Mail** or intentionally recreate an empty
 database; auto-install must not be enabled as an update mechanism.
 
-Create the GitLab variables with environment scope `staging` for the staging
-deployment and use the following policy. The `stage/docker-release` branch must
-itself be protected before variables marked **Protected** are available to its
-pipelines.
-
-Do not create `INSTALL_ADMIN_MAIL`, `INSTALL_MAIL_FROM_ADDRESS`, or
-`INSTALL_MAIL_ADMIN_ADDRESS` when all three roles use `APP_SYS_MAIL`; the deploy
-job and installer apply those fallbacks automatically. Add only the override
-whose address must differ. The SMTP username is a provider credential and does
-not have to match any of these addresses.
-
-| Variable | GitLab type | Visibility | Protected | Expand variable reference |
-| --- | --- | --- | --- | --- |
-| `INSTALL_MAIL_HOST` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_PORT` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_SECURE` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_USERNAME` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_PASSWORD` | Variable | Masked | Yes | Off |
-| `INSTALL_MAIL_FROM_ADDRESS` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_ADMIN_ADDRESS` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_ADMIN_LANG` | Variable | Visible | Yes | Off |
-
-Use a normal masked `Variable`, not a GitLab `File`, for
-`INSTALL_MAIL_PASSWORD`: the staging job writes a permission-restricted Compose
-environment file and does not mount GitLab runner files into the container. The
-job encodes the value into the internal `INSTALL_MAIL_PASSWORD_B64` transport
-variable, so Docker Compose cannot reinterpret password characters such as `$`;
-do not create the `_B64` variable manually in GitLab. Keep GitLab variable
-expansion disabled as an additional safeguard. For standalone Docker
-deployments, `INSTALL_MAIL_PASSWORD_FILE` remains available when the referenced
-secret file is mounted inside the application container.
+Set `INSTALL_MAIL_HOST`, `INSTALL_MAIL_PORT`, `INSTALL_MAIL_SECURE` and
+`INSTALL_MAIL_USERNAME` on the host. Keep `INSTALL_MAIL_PASSWORD` private.
+Prefer a mounted `INSTALL_MAIL_PASSWORD_FILE`. The alternative
+`INSTALL_MAIL_PASSWORD_B64` transport handles literal dollar signs but provides
+no encryption. Select one password source. Use `INSTALL_MAIL_FROM_ADDRESS`,
+`INSTALL_MAIL_ADMIN_ADDRESS` and `INSTALL_MAIL_ADMIN_LANG` for overrides.
+The default address comes from `APP_SYS_MAIL`.
 
 ## Installation registry and telemetry
 
@@ -1408,56 +1373,32 @@ signatures for both registries and verifies the shared-hosting archive and
 release evidence before promoting tags. Download the archive, checksums,
 evidence and signature bundles from the same GitHub release.
 
-## GitLab staging (legacy)
+## Staging from GitHub Actions
 
-The following instructions apply only to the separate GitLab staging pipeline.
-GitHub Actions does not deploy that environment.
+Merge the reviewed PR into protected `stage` after H-Script acceptance.
+Dispatch `checks.yml` on that branch once. Use the resulting run number
+and a trusted checkout on the operator machine. The workflow never receives
+host access, database passwords or recovery keys.
 
-The dedicated staging runner reuses the `hscript-release` BuildKit builder and
-its local cache between pipelines; the GitLab registry cache remains the
-runner-independent fallback. The first multi-platform build after a runner or
-runtime change is intentionally slower because PHP extensions are compiled for
-both architectures. Per-commit labels and application files do not invalidate
-that stable runtime layer. New pushes cancel an obsolete in-progress candidate
-build, and a resource group prevents two candidates from competing for the same
-builder. Set `H_SCRIPT_BUILDX_CONFIG` only when the runner needs a persistent
-state directory other than `/tmp/h-script-buildx`.
+```sh
+python3 -B .github/ci/stage.py RUN_NUMBER ./app.tar
+```
 
-Maintain local operator procedures for incident handling, scoped consumer
-emergency stop, secret rotation and scheduled drill acceptance.
-Assign actual owners and verify external services before treating local test
-results as operational acceptance.
+This requires Python 3.10+ and authenticated GitHub CLI. The command checks
+the current stage commit, workflow, required jobs and artifact checksum.
+The tested amd64 artifact expires after one day. If it has expired, repeat
+checks on the current tip. Do not use a PR build for deployment.
 
-Before packaging/deployment, `test:release-components` runs application/update,
-API, queue, telemetry, gateway and redaction component tests inside the exact
-candidate image digest with networking disabled. Only the tests are mounted;
-the application and dependencies come from the image. `test:release-migrations`
-uses that digest against disposable, digest-pinned MySQL 8.4 and MariaDB
-10.11/11.4 databases, including partial DDL failure/resume and rollback rejection.
-`test:release-browser` uses the same candidate with a separate pinned
-Chromium/Firefox/WebKit runner to check rendering, CSS/HTMX, login/session and API
-authentication; browser dependencies never enter the application image. All three
-suites block packaging. Staging deploy and manual promotion share a resource
-group and verify the running app/cron image identities against the candidate.
-After deployment, the pipeline pauses (blocked/manual) at the explicit
-`verify-staging` stage. Complete any required update at the staging Configurator
-(`/_cfg?update`, unless `APP_CFG_LINK` is customized), then manually run
-`test:staging-reconciliation` **in the pipeline of the currently deployed image**.
-If no update is required, simply run this verification job. The confirmation
-button does not run migrations or backups; it acknowledges operator readiness.
-The job is blocking (`allow_failure: false`): pending confirmation is not a failed
-deployment, but a real failed check still blocks promotion. Retrying a job from
-an older pipeline is rejected if staging now runs a different candidate.
-`test:staging-reconciliation` runs `php bin/update.php reconcile` in the staging
-app, checking versions/migrations, basic financial invariants, queue, cron and
-telemetry freshness in a read-only DB transaction. Manual promotion requires and
-repeats that gate. It does not repair data or automatically complete an upgrade.
-The legacy shared-hosting format-2 handoff is locally tested through
-the same CLI with an explicit `--project-root`; protected live pipeline acceptance
-remains pending, so phase 4 is not yet accepted for production.
-The updater explicitly rejects application and schema downgrades independently
-of the supported source range. Code rollback remains a separate recovery action
-and is not permission to downgrade a database schema.
+On the staging host, verify a recent backup and retain the previous image
+and Compose configuration. Recheck the branch tip before switching. Load the
+verified archive and compare the image revision label with the printed SHA.
+Pin the local image ID via `APP_IMAGE_REF` and set `APP_PULL_POLICY=never`.
+Keep the existing Compose project, host-only configuration, volumes, network
+and recovery mount. Update app, cron and recovery without rebuilding or
+recreating database and Redis. Verify health and image IDs, then run
+`php bin/update.php reconcile` in the app. Stop promotion on a mismatch.
+For a compatible schema, restore the saved image and configuration on failure.
+Handle any required schema update separately before promotion to main.
 
 ## Operations and diagnostics
 

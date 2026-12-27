@@ -54,3 +54,12 @@ until docker exec "$application" curl -fsS --max-time 2 -H 'Host: fixture.invali
     sleep 1
 done
 docker exec "$application" php tests/admin_user_status_http.php
+# The status suite has finished. Only seed the throwaway fixture in this network.
+docker exec -e H_SCRIPT_SEO_TEST=1 "$application" sh -eu -c '
+    for pair in en,ru ru,en; do
+        for count in 0 17; do
+            php tests/fixtures/seo_positive_setup.php "$pair" "$count"
+            php tests/seo_positive_http.php http://127.0.0.1 fixture.invalid "$pair" "$count"
+        done
+    done
+'

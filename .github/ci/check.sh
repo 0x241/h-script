@@ -9,6 +9,7 @@ mkdir -p dist
 case "$task" in
   validate)
     python3 -B .github/ci/test_notes.py
+    python3 -B .github/ci/test_stage.py
     python3 -B .github/ci/notes.py >/dev/null
     docker compose --env-file docker/env.example config --quiet
     for test in recovery_compose staging_recovery_env release_browser_logging supply_chain_promotion supply_chain_recovery staging_image; do
@@ -19,6 +20,8 @@ case "$task" in
       docker run --rm --network none --entrypoint php -v "$PWD:/src:ro" "$SC_COMPOSER" "$@"
     }
     phpcheck /src/tests/supply_chain.php
+    phpcheck /src/tests/install_mail_config.php
+    phpcheck /src/tests/demo_access.php
     phpcheck /src/ci/security/check-inventory.php --self-test
     phpcheck /src/ci/security/check-inventory.php --check
     ;;
