@@ -848,7 +848,11 @@ public static function showPage($templ = "", $module = false, $exit_after = true
         foreach ($_cfg['UI__Langs'] as $locale) {
             $catalogs[$locale] = self::translationReadFile($locale);
         }
-        $available = PublicSeo::catalogLocales($_GS['module'], $catalogs, self::translationReadBundledFile('en'));
+        $reference = self::translationReadBundledFile('en');
+        $available = PublicSeo::catalogLocales($_GS['module'], $catalogs, $reference);
+        self::$context['public_about_available'] = empty($_cfg['Sys_LockSite'])
+            && $_localeRouter->isIndexable('udp/about')
+            && in_array($_GS['url_locale'], PublicSeo::catalogLocales('udp/about', $catalogs, $reference), true);
         if (self::$publicContentLocales !== null) {
             $available = array_values(array_intersect($available, self::$publicContentLocales));
         } elseif (in_array($_GS['module'], ['news', 'news/show', 'faq', 'review'], true)) {

@@ -294,6 +294,17 @@ foreach ($locales as $locale) {
         } else {
             $check($baseline['status'] === 200, 'Public response: ' . $url);
         }
+        if ($path === '') {
+            $document = new DOMDocument();
+            $document->loadHTML('<?xml encoding="utf-8"?>' . $baseline['body'], LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+            $xpath = new DOMXPath($document);
+            $aboutLink = '//footer//a[@href="' . $locale . '/about/"]';
+            $aboutTitle = $locale === 'ru' ? 'О проекте' : 'About the project';
+            $check($xpath->query($aboutLink)->length === 1 && $xpath->evaluate('normalize-space(' . $aboutLink . ')') === $aboutTitle, 'Localized About footer link: ' . $url);
+            $otherLocale = $locale === 'ru' ? 'en' : 'ru';
+            $homeSwitch = '//a[@data-public-language="' . $otherLocale . '"][@href="' . $otherLocale . '/"]';
+            $check($xpath->query($homeSwitch)->length === 1, 'Ordinary link to the other localized home: ' . $url);
+        }
         $expected = $baseline['status'] === 200 ? $fingerprint($baseline['body']) : null;
         if ($expected !== null) {
             $saveHtml($httpsRoot . ltrim($url, '/'), $baseline['body']);
