@@ -56,6 +56,32 @@ if (ContentSecurityPolicy::surface('_config') !== 'configurator'
 	|| ContentSecurityPolicy::surface('api/v1/deposit') !== 'technical')
 	throw new RuntimeException('CSP surface selection is incorrect');
 
+$source = ContentSecurityPolicy::mailPreviewFrameSource('/admin/setup/mail', 'localhost:8080', false);
+if ($source !== 'http://localhost:8080/admin/setup/mail'
+	|| ContentSecurityPolicy::mailPreviewFrameSource('/app/admin/setup/mail', 'site.example', true) !== 'https://site.example/app/admin/setup/mail'
+	|| ContentSecurityPolicy::mailPreviewFrameSource('/admin/setup/mail/1/extra', 'site.example', true) !== null
+	|| ContentSecurityPolicy::mailPreviewFrameSource('/admin/setup/mail', 'site.example; https://other.example', true) !== null)
+	throw new RuntimeException('Mail settings frame source must be limited to the exact local path');
+
+foreach (['enforced', 'reportOnly'] as $policy) {
+	foreach ([false, true] as $turnstile) {
+		$baseline = ContentSecurityPolicy::$policy('administration', $turnstile);
+		$frame = $turnstile ? 'https://challenges.cloudflare.com' : "'none'";
+		$expectedSettings = str_replace("frame-src $frame;", 'frame-src '
+			. ($turnstile ? "$frame " : '') . "$source;", $baseline);
+		$expectedPreview = str_replace("frame-ancestors 'none'", "frame-ancestors 'self'", $baseline);
+		if ($policy === 'reportOnly')
+			$expectedPreview = str_replace("style-src-elem 'self';", "style-src-elem 'self' 'nonce-$second';", $expectedPreview);
+		if (ContentSecurityPolicy::$policy('mail-settings', $turnstile, $source) !== $expectedSettings
+			|| ContentSecurityPolicy::$policy('mail-settings', $turnstile) !== $baseline
+			|| ContentSecurityPolicy::$policy('mail-preview', $turnstile) !== $expectedPreview)
+			throw new RuntimeException("Mail settings and preview changed an unrelated $policy directive");
+		foreach (['administration', 'authentication', 'public', 'error', 'configurator', 'payment', 'technical'] as $surface)
+			if (ContentSecurityPolicy::$policy($surface, $turnstile, $source) !== ContentSecurityPolicy::$policy($surface, $turnstile))
+				throw new RuntimeException("Mail preview source leaked into the $surface $policy");
+	}
+}
+
 $nonceProperty = new ReflectionProperty(ContentSecurityPolicy::class, 'nonce');
 $nonceProperty->setValue(null, 'attacker-supplied');
 try { ContentSecurityPolicy::reportOnly('public'); }

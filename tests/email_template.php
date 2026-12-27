@@ -36,6 +36,9 @@ emailTemplateAssert(!str_contains($html, '&copy;'), 'Email footer contains an un
 emailTemplateAssert(!str_contains($html, '&nbsp;'), 'Email template contains a visible non-breaking-space artifact');
 emailTemplateAssert(str_contains($html, 'min-width:40px;height:40px;table-layout:fixed'), 'Email logo mark can be compressed by the mail client');
 emailTemplateAssert(!str_contains($html, '<script'), 'Email template contains executable script');
+emailTemplateAssert(str_contains($html, '<style>') && !str_contains($html, 'nonce='), 'Outbound HTML contains preview-only attributes');
+$previewHtml = EmailTemplate::render('Notice', 'Message', 'H-Script', '', 'ABCDEFGHIJKLMNOPQRSTUVWX');
+emailTemplateAssert(str_contains($previewHtml, '<style nonce="ABCDEFGHIJKLMNOPQRSTUVWX">'), 'Preview stylesheet lacks its nonce');
 
 $invalidUrlHtml = EmailTemplate::render('Test', 'Message', 'H-Script', 'javascript:alert(1)');
 emailTemplateAssert(!str_contains($invalidUrlHtml, 'javascript:'), 'Unsafe root URL was rendered');

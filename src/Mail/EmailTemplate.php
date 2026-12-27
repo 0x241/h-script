@@ -14,7 +14,8 @@ final class EmailTemplate
 		string $subject,
 		string $message,
 		string $siteName = 'H-Script',
-		string $rootUrl = ''
+		string $rootUrl = '',
+		?string $styleNonce = null
 	): string {
 		$subject = self::escape(trim($subject));
 		$siteName = self::escape(trim($siteName) ?: 'H-Script');
@@ -33,7 +34,7 @@ final class EmailTemplate
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="color-scheme" content="light">
 	<title>' . $subject . '</title>
-	<style>
+	<style' . ($styleNonce === null ? '' : ' nonce="' . self::escape($styleNonce) . '"') . '>
 		@media only screen and (max-width: 680px) {
 			.hs-shell { padding: 24px 12px !important; }
 			.hs-card-body { padding: 32px 24px 30px !important; }
