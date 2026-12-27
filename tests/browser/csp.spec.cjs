@@ -158,11 +158,19 @@ async function isolateMailPreview(page, baseURL) {
   });
 }
 
-test('mail preview HTTP policies and localized iframe with both CSP policies', async ({ page, baseURL }) => {
+test('mail preview HTTP policies and localized iframe with both CSP policies', async ({ page, baseURL, browserName }) => {
   test.skip(baseURL !== 'http://fixture.invalid', 'Requires the isolated mail preview fixture');
   await isolateMailPreview(page, baseURL);
   await loginAsAdmin(page, adminCredentials());
 
+  // Collect real browser violations from both parent and child documents.
+  const blocked = [];
+  await page.exposeFunction('recordPreviewPolicyEvent', (directive, policy) => blocked.push({ directive, policy }));
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', e => {
+      window.recordPreviewPolicyEvent(e.effectiveDirective, e.disposition);
+    });
+  });
   const settings = await page.request.get(mailSettings, { maxRedirects: 0 });
   const reference = await page.request.get('/admin/setup/ui', { maxRedirects: 0 });
   const preview = await page.request.get(previewPath('ru'), { maxRedirects: 0 });
@@ -204,6 +212,9 @@ test('mail preview HTTP policies and localized iframe with both CSP policies', a
     const response = page.waitForResponse(candidate => candidate.url() === `${baseURL}${previewPath(language)}`);
     await page.locator(`#email-preview a[target="email-preview-frame"][href="${previewPath(language)}"]`).click();
     expect((await response).status()).toBe(200);
+    // Several locales use the same fallback. Check that the frame navigated too.
+    await expect.poll(() => page.frames().find(f => f.name() === 'email-preview-frame')?.url())
+      .toBe(baseURL + previewPath(language));
     await expect(frame.locator('.hs-title')).toHaveText(subject);
     await expect(frame.locator('.hs-message b')).toHaveCSS('display', 'inline-block');
   }
@@ -216,7 +227,11 @@ test('mail preview HTTP policies and localized iframe with both CSP policies', a
   await expect(frame.locator('.hs-message b')).toHaveCSS('display', 'inline-block');
   await expect(frame.locator('body')).toHaveCSS('background-color', 'rgb(238, 242, 247)');
   expect(promoted()).toBeGreaterThanOrEqual(2);
-  expect(violations).toEqual([]);
+  // Firefox reports precedence of the two verified headers as a warning.
+  // Keep every actual enforcement and report-only event, even on Firefox.
+  const precedence = '[JavaScript Warning: "Content-Security-Policy: Ignoring ‘x-frame-options’ because of ‘frame-ancestors’ directive."]';
+  expect(blocked).toEqual([]);
+  expect(violations.filter(line => browserName !== 'firefox' || line !== precedence)).toEqual([]);
 });
 
 test('mail preview preserves admin authorization and settings save CSRF', async ({ browser, page, request, baseURL, browserName }) => {
