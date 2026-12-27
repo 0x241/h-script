@@ -1,6 +1,12 @@
 <?php
 
 declare(strict_types=1);
+namespace HScript\Finance {
+    // Only freeze the quota scenarios in this CLI process. Workers use their own clock.
+    function time(): int { return $GLOBALS['verificationTime'] ?? \time(); }
+}
+
+namespace {
 if (PHP_SAPI!=='cli') { http_response_code(404); exit; }
 require __DIR__.'/fixtures/financial_runtime.php';
 putenv('APP_DATA_KEY=synthetic-paykassa-verification-key');
@@ -154,7 +160,7 @@ try {
     $db->update('Opers',['oComis'=>20],'','oID=?d',[$id]);
     verificationReject(fn()=>verificationCallback($id),'callback_inbound_intent_mismatch');
     financialAssert(verificationCalls()===0,'Missing/nonexistent/edited original invoice causes zero credentialed requests');
-    // Errors consume one bounded slot, without treating the invoice as authenticated.
+    // An invalid response must not authenticate the invoice.
     foreach(['amount','configuration'] as $mutation) {
         verificationSetup(); $id=verificationInvoice(); VerificationPaykassa::$mutation=$mutation;
         verificationReject(fn()=>verificationCallback($id),$mutation==='amount'?'callback_paykassa_original_mismatch':'callback_profile_configuration_changed');
@@ -165,16 +171,15 @@ try {
     // Default quota ten per minute and a separate thirty-second invoice cooldown.
     verificationSetup(); $ids=[];
     for($i=0;$i<11;++$i) $ids[]=verificationInvoice();
+    $verificationTime=intdiv(time(),60)*60+59;
     for($i=0;$i<10;++$i) verificationCallback($ids[$i]);
-    // Fix only the synthetic window to avoid a wall-clock minute-boundary flake.
-    $pdo->exec("UPDATE IdempotencyKeys SET ikResponse='".json_encode(['version'=>1,'window'=>intdiv(time(),60)*60,'count'=>10],JSON_THROW_ON_ERROR)."' WHERE ikNamespace='verification:paykassa:merchant'");
     verificationReject(fn()=>verificationCallback($ids[10]),'paykassa_verification_throttled');
     financialAssert(verificationCalls()===10,'Merchant budget stops eleventh remote request');
     financialAssert((int)financialValue("SELECT COUNT(*) FROM IdempotencyKeys WHERE ikNamespace='verification:paykassa:merchant'")===1,'Fixed one account counter across tokens/minutes');
     financialAssert((int)financialValue("SELECT COUNT(*) FROM IdempotencyKeys WHERE ikNamespace='verification:paykassa:order'")===10,'Rejected quota does not retain attacker token/order claims');
-    verificationOrderData($ids[0],fn($data)=>array_replace($data,['last'=>time()-31]));
-    $pdo->exec("UPDATE IdempotencyKeys SET ikResponse='".json_encode(['version'=>1,'window'=>0,'count'=>10],JSON_THROW_ON_ERROR)."' WHERE ikNamespace='verification:paykassa:merchant'");
+    $verificationTime+=60;
     verificationCallback($ids[0],'new'); financialAssert(verificationCalls()===11,'Expired cooldown/window permits fresh read-only verification');
+    unset($verificationTime);
     $serialized=serialize($pdo->query("SELECT ikResponse FROM IdempotencyKeys WHERE ikNamespace LIKE 'verification:paykassa:%'")->fetchAll());
     foreach(['private_hash','synthetic-verification-secret','syntheticOriginalAddress','fixture-'] as $raw)
         financialAssert(!str_contains($serialized,$raw),'Quota/cache contains no raw token/address/credentials');
@@ -224,10 +229,11 @@ try {
     financialAssert(verificationCalls()===1 && verificationMoney()===$before,'Fresh process cache replay preserves one effect and zero IO');
     // Unverified failed provider checks release order lease and do not exhaust merchant budget.
     verificationSetup(); $id=verificationInvoice();
+    $verificationTime=intdiv(time(),60)*60+59;
     $failed=verificationCallback($id,'forged');
     financialAssert($failed['outcome']==='authentication_failed' && $failed['reason']==='paykassa_confirmation_failed','Forged token rejected by provider');
     $orderData=json_decode(financialValue("SELECT ikResponse FROM IdempotencyKeys WHERE ikNamespace='verification:paykassa:order' AND ikOperationID=$id"),true,32,JSON_THROW_ON_ERROR);
-    financialAssert($orderData['inflight']===false,'Failed provider check releases inflight order lease');
+    financialAssert($orderData['inflight']===false && $orderData['last']===0,'Failed provider check releases inflight order lease and restores cooldown');
     // Legitimate confirmation for the same order succeeds immediately without lease or cooldown block.
     $verified=verificationCallback($id,'good');
     financialAssert($verified['outcome']==='verified' && $verified['correct'],'Legitimate confirmation succeeds after forged attempt');
@@ -236,12 +242,16 @@ try {
     verificationSetup(); $ids=[];
     for($i=0;$i<10;++$i) {
         $ids[]=verificationInvoice();
-        verificationCallback($ids[$i],'forged');
+        $failed=verificationCallback($ids[$i],'forged');
+        financialAssert($failed['outcome']==='authentication_failed','Provider refused this verification');
     }
     // 10 failed unverified attempts must not exhaust the merchant budget for legitimate confirmations.
+    $merchant=json_decode(financialValue("SELECT ikResponse FROM IdempotencyKeys WHERE ikNamespace='verification:paykassa:merchant'"),true,32,JSON_THROW_ON_ERROR);
+    financialAssert($merchant['count']===0 && $merchant['window']===intdiv($verificationTime,60)*60,'Failed verifications release the same window budget');
     $targetId=verificationInvoice();
     $verified=verificationCallback($targetId,'good');
     financialAssert($verified['outcome']==='verified' && $verified['correct'],'Legitimate confirmation succeeds after 10 failed unverified attempts');
 
     echo 'Financial Paykassa verification passed ('.$assertions." checks, 12 concurrent workers).\n";
 } finally { unlink(VerificationPaykassa::$wire); }
+}

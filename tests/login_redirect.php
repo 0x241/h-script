@@ -7,6 +7,10 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 require $root . '/module/account/login/lib.php';
+function moduleToLink($module): string { return $module; }
+$_GS['domain'] = 'fixture.invalid';
+$_GS['root_dir'] = 'app/';
+$_GS['https'] = true;
 
 $checks = 0;
 $assert = static function (bool $condition, string $message) use (&$checks): void {
@@ -50,6 +54,7 @@ $rejected = array(
 );
 
 foreach ($rejected as $url) {
+	$assert(loginDestination($url) === 'cabinet', 'Expected cabinet fallback');
 	$assert(loginReturnUrl($url) === '', 'Expected rejected return URL for: ' . var_export($url, true));
 	$effective = HScript\Util\StringHelper::exValue('/cabinet', loginReturnUrl($url));
 	$assert($effective === '/cabinet', 'Fallback to /cabinet failed for rejected URL: ' . var_export($url, true));
@@ -65,10 +70,12 @@ $accepted = array(
 	'#section' => '#section',
 	'/news/show/1' => '/news/show/1',
 	'sub/path?a=1&b=2#frag' => 'sub/path?a=1&b=2#frag',
+	'account?tab=security&label=A%2BB+C' => 'account?tab=security&label=A%2BB+C',
 	'/' => '/',
 );
 
 foreach ($accepted as $url => $expected) {
+	$assert(fullURL(loginDestination($url)) === 'https://fixture.invalid/app/' . ltrim($expected, '/'), 'Route changed on redirect');
 	$assert(loginReturnUrl($url) === $expected, 'Expected accepted return URL for: ' . var_export($url, true));
 	$effective = HScript\Util\StringHelper::exValue('/cabinet', loginReturnUrl($url));
 	$assert($effective === $expected, 'Effective URL mismatch for accepted URL: ' . var_export($url, true));

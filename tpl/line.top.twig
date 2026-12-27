@@ -210,7 +210,7 @@
 			<a class="{{ nav_link_base }}{{ nav_link_idle }}" href="{{ _link('index', false, 0) }}"><i class="fa-solid fa-house w-5" aria-hidden="true"></i><span>{{ _t({"key": 'nav.main', "default": 'Главная'}) }}</span></a>
 			<a class="{{ nav_link_base }}{{ nav_link_idle }}" href="{{ _link('news', false, 0) }}"><i class="fa-solid fa-newspaper w-5" aria-hidden="true"></i><span>{{ _t({"key": 'nav.news', "default": 'Новости'}) }}</span></a>
 			<a class="{{ nav_link_base }}{{ nav_link_idle }}" href="{{ _link('faq', false, 0) }}"><i class="fa-solid fa-circle-question w-5" aria-hidden="true"></i><span>{{ _t({"key": 'nav.faq', "default": 'FAQ'}) }}</span></a>
-			{% if _cfg.Account_RegMode >= 0 %}
+			{% if _cfg.Account_RegMode in [1, 2] %}
 				<a class="{{ nav_link_base }}{{ nav_link_idle }}" href="{{ _link('account/register', false, 0) }}"><i class="fa-solid fa-user-plus w-5" aria-hidden="true"></i><span>{{ nav_register }}</span></a>
 			{% endif %}
 			<a class="{{ nav_link_base }}{{ nav_link_idle }}" href="{{ _link('account/login', false, 0) }}"><i class="fa-solid fa-right-to-bracket w-5" aria-hidden="true"></i><span>{{ nav_login }}</span></a>

@@ -79,6 +79,14 @@ $adminSelfReferrer = $params('self-edit', 'self');
 $adminSelfReferrer['uPass'] = '';
 $assertSame('ref_is_self', opRegisterUserCheck($adminSelfReferrer, 7, true), 'self invitation is rejected');
 
+$publicWithReferrer = $params('public-referred', 'sponsor');
+$assertSame(true, opRegisterUserCheck($publicWithReferrer), 'public registration with a referrer');
+$assertSame(42, $publicWithReferrer['uRef'], 'public inviter resolves to user id');
+
+$_cfg['Account_RegMode'] = 1;
+$openRegistration = $params('public-open');
+$assertSame(true, opRegisterUserCheck($openRegistration), 'open registration does not require an inviter');
+
 $_cfg['Account_RegMode'] = 3;
 
 $adminInviteMode = $params('admin-invite');

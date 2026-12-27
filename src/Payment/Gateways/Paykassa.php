@@ -201,7 +201,12 @@ class Paykassa extends AbstractGateway
             return $verified;
         } finally {
             if (!$completed) {
-                $this->verificationRelease($context,$claim);
+                try {
+                    $this->verificationRelease($context,$claim);
+                } catch (Throwable) {
+                    // The lease expires on its own. Keep the original refusal or exception.
+                    \HScript\Observability\StructuredLogger::event('warning','payment','paykassa_verification_release_failed','failure');
+                }
             }
         }
     }

@@ -12,9 +12,7 @@ set_exception_handler(function (Throwable $e) {
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 require_once $root . '/module/lib.php';
-require_once $root . '/module/account/ga/class.GoogleAuthenticator.php';
-
-use HScript\Security\FailedLoginPolicy;
+require_once __DIR__ . '/fixtures/login_ga.php';
 
 final class LoginGaTestDb
 {
@@ -105,7 +103,7 @@ $assert($db->users['victim-ga']['uBFC'] === 2, 'Failed attempt with wrong passwo
 
 // 3. User submits correct password with wrong TOTP code
 // Must return GA_wrong and increment uBFC
-$result = opLoginPrepare('victim-ga', $password, '000000');
+$result = opLoginPrepare('victim-ga', $password, loginFixtureWrongCode($ga, $secret));
 $assert($result === 'GA_wrong', 'Wrong TOTP code must return GA_wrong; got: ' . var_export($result, true));
 $assert($db->users['victim-ga']['uBFC'] === 3, 'Failed TOTP code attempt must increment uBFC; got: ' . $db->users['victim-ga']['uBFC']);
 
@@ -117,7 +115,7 @@ $assert($db->users['victim-ga']['uBFC'] === 4, 'Empty TOTP code attempt must inc
 
 // 5. User submits correct password AND valid TOTP code
 // Must succeed and return user ID
-$result = opLoginPrepare('victim-ga', $password, $validTotp);
+$result = opLoginPrepare('victim-ga', $password, $ga->getCode($secret));
 $assert($result === 42, 'Correct password and valid TOTP code must return UID; got: ' . var_export($result, true));
 
 // 6. Normal user without GA logs in with just password

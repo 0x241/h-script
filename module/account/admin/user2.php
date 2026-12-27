@@ -140,7 +140,8 @@ catch (FormAbortException $e)
 
 if ($uid = _GETN('id'))
 {
-	$require_editable_user((int)$uid);
+	try { $require_editable_user((int)$uid); }
+	catch (FormAbortException $e) { return; }
 	$el = $db->fetch1Row($db->select("$table LEFT JOIN AddInfo ON auID=uID", 
 		'*', "$id_field=?d", array(_GETN('id'))));
 }

@@ -9,16 +9,26 @@ if (!function_exists('loginReturnUrl'))
 {
 	function loginReturnUrl($url): string
 	{
-		$url = (string)$url;
+		if (!is_string($url))
+			return '';
 		if (preg_match('/[\x00-\x1f\x7f]/', $url))
 			return '';
 		$url = trim($url);
-		$parts = parse_url($url);
+		// Validate the app-relative value as it will be passed to fullURL().
+		$parts = parse_url(trim(ltrim($url, '/')));
 		if ($url === '' || !is_array($parts) || isset($parts['scheme']) || isset($parts['host']) || str_starts_with($url, '//') || str_contains($url, '\\'))
 			return '';
 		return $url;
 	}
 }
+
+function loginDestination($url): string
+{
+	$route = loginReturnUrl($url);
+	// fullURL() already appends a slash to the application root.
+	return $route === '' ? moduleToLink('cabinet') : ltrim($route, '/');
+}
+
 /* 
 	Module: account/login
 */
@@ -153,7 +163,7 @@ function opLogin($uid, $url, $set_new_ip = false, $from_admin = false, $remember
 				opUserConsts($usr)
 			);
 	}
-	View::showInfo('LogIn', StringHelper::exValue(moduleToLink('cabinet'), loginReturnUrl($url)));
+	View::showInfo('LogIn', loginDestination($url));
 }
 
 function opLoginOut($text)
