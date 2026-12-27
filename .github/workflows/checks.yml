@@ -88,7 +88,7 @@ jobs:
       - name: Look up existing reports for the exact revision
         env:
           GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ github.event.pull_request.number || github.ref }}
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
           APP_ID: ${{ vars.DAYBREAK_APP_ID }}
           CHECK_NAME: ${{ vars.DAYBREAK_CHECK_NAME }}
         run: |
