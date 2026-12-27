@@ -21,11 +21,16 @@
 	{% if not isset(edit_is_settings) %}{% set edit_is_settings = edit_is_admin_context and (strpos(tpl_module, 'setup') != false) %}{% endif %}
 
 								{#** CERT & CAPTCHA **#}
-	{{ _getFormSecurity({"form": edit_form_name}) }}
+	{% set auth_form = edit_form_name in ['login_frm', 'register_frm'] %}
+	{{ _getFormSecurity({"form": edit_form_name, "captcha": auth_form ? captcha : 0}) }}
 	{% if financial_form|default(false) %}{{ _financialFormFields() }}{% endif %}
-	{% set form_captcha_html = _getFormCaptcha({"form": edit_form_name, "captcha": captcha}) %}
-	{% if form_captcha_html %}
-		{% include "captcha.twig" with {"form": edit_form_name, "star": edit_descr_star, "layout": form_layout, "__Capt": form_captcha_html} %}
+	{% if auth_form %}
+		{% include "external/auth.captcha.twig" with {"auth_form_name": edit_form_name, "auth_captcha": captcha} %}
+	{% else %}
+		{% set form_captcha_html = _getFormCaptcha({"form": edit_form_name, "captcha": captcha}) %}
+		{% if form_captcha_html %}
+			{% include "captcha.twig" with {"form": edit_form_name, "star": edit_descr_star, "layout": form_layout, "__Capt": form_captcha_html} %}
+		{% endif %}
 	{% endif %}
 								{#** LOST ERRORS **#}
 	{% if errors %}

@@ -1,3 +1,18 @@
-
-{% set txt_login = valueIf(_cfg.Const_NoLogins, 'e-mail', 'Логин') %}
-{% include "edit.twig" with {"url": ((_link('account/login', false, 0))), "form": 'login_frm', "form_layout": 'showcase', "fields": {'Login': ['T', ((txt_login) ~ "!!"), {'login_empty': ("укажите " ~ (txt_login) ~ "/Пароль"), 'login_not_found': ("неверная пара " ~ (txt_login) ~ "/Пароль"), 'not_active': 'e-mail аккаунта не подтвержден', 'banned': ("доступ в аккаунт приостановлен до " ~ (ban_date)), 'blocked': 'аккаунт заблокирован'}], 'Pass': ['*', 'Пароль!!', {'GA_wrong': 'неверный Google Authenticator код'}], 'Remember': {0: 'CC', 1: 'Запомнить', 2: [], 'row_class': 'hs-auth-checkbox-row', 'checkbox_label': 'Запомнить меня'}, 'URL': url}, "captcha": _cfg.Account_LoginCaptcha, "btn_text": 'Войти'} %}
+{% set login_form_name = getFormName('login_frm') %}
+{% set txt_login = valueIf(_cfg.Const_NoLogins, _t({"key": 'auth.field.email'}), _t({"key": 'auth.field.login'})) %}
+{% include "edit.twig" with {
+	"url": _link('account/login', false, 0), "form": login_form_name, "form_layout": 'showcase',
+	"fields": {
+		'Login': ['T', txt_login ~ "!!", {
+			'login_empty': _t({"key": 'auth.error.login_empty', "login": txt_login}),
+			'login_not_found': _t({"key": 'auth.error.login_not_found', "login": txt_login}),
+			'not_active': _t({"key": 'auth.error.not_active'}),
+			'banned': _t({"key": 'auth.error.banned', "date": ban_date}),
+			'blocked': _t({"key": 'auth.error.blocked'})
+		}],
+		'Pass': ['*', _t({"key": 'auth.field.password'}) ~ "!!"],
+		'GA': ['U', 'account/login/ga.twig'],
+		'Remember': {0: 'CC', 1: _t({"key": 'auth.field.remember'}), 2: [], 'row_class': 'hs-auth-checkbox-row', 'checkbox_label': _t({"key": 'auth.remember'})},
+		'URL': url
+	}, "captcha": _cfg.Account_LoginCaptcha, "btn_text": _t({"key": 'auth.login.submit'})
+} %}

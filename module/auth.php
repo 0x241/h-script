@@ -308,7 +308,7 @@ if ($_smode < 2) // user mode
 				if ($uid = $db->fetch1($db->select('Users', 'uID', 'uLSess=? and uLevel=1', array($sess))))
 				{
 					useLib('account/login');
-					opLogin($uid, fullURL('*'), false, false, $remember_session);
+					opLogin($uid, $_GS['uri'] === '' ? '/' : $_GS['uri'], false, false, $remember_session);
 				}
 				hsSetCookie('sess', '', time() - HS2_UNIX_DAY);
 			}

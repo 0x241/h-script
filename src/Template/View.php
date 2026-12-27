@@ -1263,8 +1263,9 @@ public static function checkFormSecurity($form = "")
 }
 public static function tplFormSecurity($form = "", $captcha = 0, $fallbackCaptcha = 0)
 {
-    [$form] = self::tplNormalizeFormSecurityParams($form, $captcha, $fallbackCaptcha);
-    if (function_exists("getCaptcha")) {
+    [$form, $captcha] = self::tplNormalizeFormSecurityParams($form, $captcha, $fallbackCaptcha);
+    // An enabled challenge is rendered separately and needs the last submission time.
+    if (!$captcha && function_exists("getCaptcha")) {
         getCaptcha(0, $form);
     }
     return self::getFormCert($form);

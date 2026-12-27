@@ -46,9 +46,18 @@ namespace {
     // Parser/transport units isolate the SQL original-invoice/quota contract.
     // The installed financial matrix exercises the concrete implementation.
     final class OfflinePaykassa extends Paykassa {
+        public int $releases = 0;
+        public bool $releaseFails = false;
+        public ?Throwable $completionError = null;
         protected function callbackIntent(int $order,array $config): array { return []; }
         protected function verificationClaim(array $context,string $token): array { return ['cached'=>false]; }
-        protected function verificationComplete(array $context,array $claim,array $verified): void {}
+        protected function verificationRelease(array $context,array $claim): void {
+            $this->releases++;
+            if ($this->releaseFails) throw new RuntimeException('synthetic cleanup detail');
+        }
+        protected function verificationComplete(array $context,array $claim,array $verified): void {
+            if ($this->completionError !== null) throw $this->completionError;
+        }
     }
 
     $GLOBALS['paykassaFixture'] = json_decode(file_get_contents(__DIR__.'/fixtures/paykassa_order.json'),true,32,JSON_THROW_ON_ERROR);
@@ -145,7 +154,28 @@ namespace {
         pkAssert(!$gateway->handleCallback($request)['correct'],'missing confirmation field accepted: '.$field);
     }
     pkWire(pkResponse([],true));
+    $releasesBefore = $gateway->releases;
     pkAssert($gateway->handleCallback($request)===['outcome'=>'authentication_failed','reason'=>'paykassa_confirmation_failed','authenticated'=>false,'correct'=>false],'provider error reflected or accepted');
+    pkAssert($gateway->releases===$releasesBefore+1,'provider error releases verification claim');
+
+    $gateway->releaseFails = true;
+    pkWire(pkResponse([],true));
+    pkAssert($gateway->handleCallback($request)===['outcome'=>'authentication_failed','reason'=>'paykassa_confirmation_failed','authenticated'=>false,'correct'=>false],'cleanup changed provider refusal');
+    pkWire(pkResponse(pkData()),['status'=>503]);
+    try { $gateway->handleCallback($request); throw new LogicException('missing transport failure'); }
+    catch (RuntimeException $e) {
+        pkAssert($e->getMessage()==='paykassa_confirmation_unavailable','cleanup changed transport exception');
+    }
+    $gateway->completionError = new \HScript\Finance\CallbackValidationException('callback_paykassa_original_mismatch');
+    pkWire(pkResponse(pkData()));
+    try { $gateway->handleCallback($request); throw new LogicException('missing completion failure'); }
+    catch (Throwable $e) {
+        pkAssert($e===$gateway->completionError,'cleanup replaced original completion exception');
+    }
+    $gateway->completionError = null;
+    pkWire(pkResponse(pkData()));
+    pkAssert($gateway->handleCallback($request)['correct'] && $gateway->releases===$releasesBefore+4,'release once per failure and never on success');
+    $gateway->releaseFails = false;
 
     foreach ([['status'=>301],['status'=>400],['status'=>500],['status'=>204],['errno'=>60],['errno'=>28],
         ['exec_fail'=>true],['set_fail'=>true],['init_fail'=>true],['throw'=>true],
@@ -292,7 +322,7 @@ namespace {
     $last=$events[array_key_last($events)];
     pkAssert($last['event_code']==='invoice_validation' && $last['context']['check']==='checkout_url'
         && $last['context']['reason']==='paykassa_invoice_invalid', 'fixed invoice validation stage not recorded');
-    foreach ([$config['key'],'synthetic-private-checkout-token',$created['wallet'],'evil.example'] as $secret)
+    foreach ([$config['key'],'synthetic-private-checkout-token',$created['wallet'],'evil.example','synthetic cleanup detail'] as $secret)
         pkAssert(!str_contains($diagnostics,$secret),'invoice diagnostic leaked provider/credential fields');
     pkWire(pkResponse(['amount'=>'0.00000000']+$created));
     $initial=$gateway->processDeposit($params);
