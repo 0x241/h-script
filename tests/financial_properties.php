@@ -61,8 +61,13 @@ foreach ($cases['sequences'] as $case) {
             financialAssert($e->getMessage()===$step['error'],'oracle predicts refusal code: '.$e->getMessage());
             financialAssert(propertyFingerprint()===$before,'rejected operation changes no table');propertyReconcile($priorAudit);
         }
+        // Only the six initial wallet credits in this model lack an operation.
+        financialAssert((int)financialValue("SELECT COUNT(*) FROM Hist WHERE hOper='BAL' AND hoID=0")===6,
+            'every generated operation keeps its history link');
         foreach ($step['balances'] as $pair=>$balance) {
             [$uid,$cid]=array_map('intval',explode(':',$pair));financialWallet($uid,$cid,$balance);
+            financialAssert(financialValue("SELECT SUM(hSum) FROM Hist WHERE hOper='BAL' AND huID=$uid AND hcID=$cid")===$balance,
+                'signed history total matches the independent wallet model');
         }
         foreach ($step['user_totals'] as $uid=>$total) financialAssert(financialValue('SELECT uBal FROM Users WHERE uID='.(int)$uid)===$total,'independent nominal user total');
         foreach ($step['ledger'] as $cid=>$ledger) {

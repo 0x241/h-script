@@ -22,7 +22,13 @@ $before=financialFingerprint();
 financialAssert(opChangeBalance(1,1,1,0,0)==='low_bal','failed conditional update');
 financialAssert($before===financialFingerprint(),'failed wallet update rolls back');
 $db->rejectWalletUpdate=false;
-financialGap('F01',financialValue('SELECT COUNT(*) FROM Hist WHERE hOper=\'BAL\' AND hcID=0 AND hSum=0 AND hoID=0')>0);
+financialAssert(opChangeStoredBalance(1,2,'-0.000001',0,0)===true,'stored debit below currency scale');
+financialAssert($pdo->query("SELECT hcID,hSum,hoID FROM Hist WHERE hOper='BAL' ORDER BY hID")->fetchAll(PDO::FETCH_NUM)===[
+    [1,'100.000000',0], [2,'50.000000',0], [1,'0.000000',0], [2,'-0.000001',0],
+],'unlinked credits, internal movement and exact signed debit');
+opAddHist('CONFIRM',1,['test'=>1],'fixture',7);
+financialAssert($pdo->query("SELECT hcID,hSum,hoID,hParams,hMemo,hTag FROM Hist WHERE hOper='CONFIRM'")->fetch(PDO::FETCH_NUM)
+    ===[0,'0.000000',0,'{"test":1}','fixture',7],'non-BAL defaults and metadata');
 
 financialAssert(\HScript\Finance\DecimalOutput::display('1.005',\HScript\Finance\CurrencyScale::resolve($_currs[1],$_cfg))==='1.01','fiat half-up');
 financialAssert(\HScript\Finance\DecimalOutput::display('0.00000001',\HScript\Finance\CurrencyScale::resolve($_currs[3],$_cfg))==='0.00000001','crypto eight-place rounding');
@@ -45,6 +51,10 @@ financialAssert(opOperComplete(1,$id)===true,'transfer complete');
 financialWallet(1,1,'75.000000'); financialWallet(2,1,'24.500000');
 financialAssert(financialValue('SELECT SUM(uBal) FROM Users')==='99.500000','transfer conservation plus fee');
 financialAssert(opOperComplete(1,$id)===true,'sequential completion replay');
+$child=financialValue("SELECT oID FROM Opers WHERE oOper='TRIN'");
+financialAssert($pdo->query("SELECT huID,hcID,hSum,hoID FROM Hist WHERE hOper='BAL' ORDER BY hID")->fetchAll(PDO::FETCH_NUM)===[
+    [1,1,'100.000000',0], [1,1,'0.000000',$id], [1,1,'-25.000000',$id], [2,1,'24.500000',$child],
+],'replay preserves one reservation, source debit and linked net credit');
 financialAssert(opOperCancel(1,$id)==='oper_state_wrong','terminal cancellation rejected');
 foreach (['paired_source','paired_child','paired_identity','paired_batch','transfer_conservation'] as $check) financialAssert((int)financialValue('SELECT COUNT(*) FROM ('.FinancialReconciler::queries()[$check].') f')===0,$check);
 
@@ -138,7 +148,9 @@ financialAssert(financialValue("SELECT dZD FROM Deps WHERE dID=$did")==='100.000
 // Characterizations of unmet invariants are explicit findings, not acceptance passes.
 financialReset(); opChangeBalance(1,1,100,0,0);
 $db->rejectTransferChild=true;
+$before=financialFingerprint();
 financialAssert(opOperCreate(1,'TR',1,25,['uid2'=>2],'',true)==='db_error','failed child aborts source');
+financialAssert(financialFingerprint()===$before,'failed transfer rolls back balance history');
 financialWallet(1,1,'100.000000');
 financialAssert((int)financialValue('SELECT COUNT(*) FROM Opers')===0,'failed pair is rolled back');
 
@@ -258,5 +270,5 @@ $pdo->exec('ROLLBACK');
 
 sort($gaps);
 $expected=json_decode(file_get_contents(__DIR__.'/fixtures/financial_known_gaps.json'),true,32,JSON_THROW_ON_ERROR);
-financialAssert($gaps===array_values(array_diff(array_keys($expected), ['F02','F03','F04','F05','F06','F07','F08','F09','F12'])),'known gap catalog matches reproducible findings');
+financialAssert($gaps===array_values(array_diff(array_keys($expected), ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F12'])),'known gap catalog matches reproducible findings');
 echo json_encode(['status'=>'characterized','assertions'=>$assertions,'known_unmet_invariants'=>$gaps],JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR)."\n";
