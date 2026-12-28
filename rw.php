@@ -21,6 +21,7 @@ HttpRequestObserver::begin($_SERVER);
 if (!headers_sent()) {
 	header('X-Frame-Options: DENY');
 	header('X-Content-Type-Options: nosniff');
+	header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
 	header('Referrer-Policy: strict-origin-when-cross-origin');
 	header('Strict-Transport-Security: max-age=31536000; includeSubDomains; preload');
 	header('Content-Security-Policy: ' . ContentSecurityPolicy::enforced());

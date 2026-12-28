@@ -19,7 +19,7 @@ if (($_cfg['Msg_Mode'] < 1) or (isset($_GET['new']) and ($_cfg['Msg_Mode'] < 2))
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['read_receipt']))
 {
-	if (!SessionCsrf::valid($_POST['session_csrf'] ?? null))
+	if (!SessionCsrf::validRequest($_POST['session_csrf'] ?? null))
 	{
 		http_response_code(403);
 		exit;

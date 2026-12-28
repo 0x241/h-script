@@ -303,6 +303,10 @@ function startSessionSafely($regenerate = false)
             $started = true;
         }
         if ($started && $regenerate) {
+            // A password change rotates the session ID but retains account preferences.
+            // Invalidate request credentials even if the storage handler fails to rotate.
+            unset($_SESSION['_cert'], $_SESSION['_session_csrf'], $_SESSION['_cfg_csrf'],
+                $_SESSION['_financial_certificates'], $_SESSION['_ym_oauth_state']);
             $started = session_regenerate_id(true);
         }
     } catch (Throwable $e) {

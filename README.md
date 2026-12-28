@@ -67,6 +67,8 @@ CRON_TOKEN=
 APP_SYS_MAIL=admin@example.com
 APP_BIND_IP=127.0.0.1
 APP_EXTERNAL_NETWORK=external-proxy-network
+# With a TLS proxy, replace the loopback default as described below.
+TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128
 
 DB_PASSWORD=change-me-db-password
 MYSQL_ROOT_PASSWORD=change-me-root-password
@@ -75,6 +77,16 @@ CONFIGURATOR_PASSWORD=change-me-configurator-password
 TURNSTILE_SITE_KEY=change-me-site-key
 TURNSTILE_SECRET_KEY=change-me-secret-key
 ```
+
+**Before starting or upgrading behind a TLS proxy**, preserve the public
+`Host` header (including any nonstandard port). Overwrite incoming forwarded
+headers at the proxy and set `X-Forwarded-Proto` to the original scheme.
+Set `TRUSTED_PROXY_CIDRS` to the immediate proxy addresses seen by PHP,
+using an exact `/32` or `/128` for each. The loopback default works only
+for a loopback peer. Avoid trusting a shared Docker subnet. Recreate the
+application container after changing its environment. Verify HTTPS detection
+in the Configurator and test a sign-in and a form save. If the public site
+is HTTPS but PHP detects HTTP, same-site POST requests can return 403.
 
 Replace all placeholders before starting. For new installations generate
 `APP_DATA_KEY` and `CRON_TOKEN` independently, for example with two separate
@@ -246,7 +258,8 @@ stage. Node.js and `node_modules` are not included in the runtime image.
 Requirements:
 
 - Linux with Nginx or Apache and PHP-FPM 8.4
-- PHP extensions: `curl`, `dom`, `gd`, `mbstring`, `pdo_mysql`, `simplexml`,
+- PHP extensions: `curl`, `dom`, `exif`, `fileinfo`, `gd` (JPEG, PNG, GIF and WebP),
+  `mbstring`, `pdo_mysql`, `simplexml`,
   `sodium`, and `opcache`; the `redis` extension is optional
 - MySQL 8.4 or a compatible MariaDB release
 - Composer 2
@@ -283,7 +296,24 @@ Do not grant `0777` to the entire project.
 
 For Apache, enable `mod_rewrite`, `mod_headers`, and `AllowOverride FileInfo
 Options`. The project `.htaccess` blocks private directories and script execution
-inside `upload/`.
+inside `upload/`. On shared hosting the updater preserves the upload directory.
+Back up local rules and install both the root `.htaccess` and the new
+`upload/.htaccess` from the release. Preserve local environment settings
+and all user files. Only images in `upload/news/` and `upload/avatar/` are
+served. Move any custom public assets elsewhere before upgrading. Give the
+web server traversal access to the upload directories and read access to images.
+Behind a TLS proxy, configure the trusted peer and forwarded protocol as in
+the [Docker setup](#docker-with-a-published-image) before testing login.
+
+Avatars accept JPEG, PNG and GIF up to 5 MiB. News and FAQ also accept WebP
+and allow up to 10 MiB. Names may contain spaces, punctuation and dots.
+The final extension must match the decoded image. Do not include paths,
+control characters or spaces immediately before the extension. Files are
+stored under server-generated names. Images are limited to
+6000 pixels per side and 12.5 megapixels, subject to available memory. Uploads
+are re-encoded without source metadata as static images. Enable PHP EXIF to
+apply JPEG camera orientation before metadata removal. Avatar URLs stay the
+same. Set `upload_max_filesize` and `post_max_size` to allow multipart overhead.
 
 For Nginx, configure the front controller and reproduce the access restrictions:
 
@@ -297,7 +327,18 @@ location ~* ^/(?:\.git|\.agents|\.codex|\.cfg|backup|compile|docker|lib|logs|mod
     deny all;
 }
 
-location ~ ^/upload/.*\.(?:php|phtml|php[0-9]?|phps|cgi|pl|fcgi)$ {
+location ~* ^/upload/(?:news|avatar)/[a-z0-9_-]+\.(?:jpe?g|png|gif|webp)$ {
+    types {
+        image/jpeg jpg jpeg;
+        image/png png;
+        image/gif gif;
+        image/webp webp;
+    }
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    try_files $uri =404;
+}
+location ~* ^/upload(?:/|$) {
     deny all;
 }
 
@@ -648,6 +689,19 @@ require its separate authenticated session and a valid CSRF token.
 These restrictions do not protect against a compromised root/application account
 or loss of the host. Keep independent copies with the external backup tools you
 operate; H-Script does not copy backups to another server or encrypt archives.
+
+### Adding browser actions
+
+Record the method, access level, ownership, demo policy and expected response
+in `ci/security/route-matrix.json`. For cookie-based writes, check the POST
+method and the appropriate form or session token in the controller. Recheck
+ownership when writing the record. A missing Origin header still requires a
+token. List any alternate authentication and replay controls in the matrix.
+
+Add a refusal case and verify unchanged data with the isolated HTTP fixtures.
+Check both HTML and HTMX redirects. Run the component, database and browser
+jobs before release. Document any new template exception in the browser
+inventory with its justification and a regression test.
 
 ### Security and initial installation
 

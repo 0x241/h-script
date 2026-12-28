@@ -210,11 +210,16 @@ $_SERVER['REQUEST_METHOD'] = 'POST';
 $_SERVER['HTTP_HOST'] = 'LOGIN.example.test:443';
 $_SERVER['HTTP_X_FORWARDED_HOST'] = $_GS['domain'] = 'other.test';
 $_GS['root_url'] = 'http://other.test/';
+// xSysStop terminates a rejected form with exit(0). Require both real guards to return.
+$formsChecked = false;
+register_shutdown_function(static function () use (&$formsChecked): void {
+	if (!$formsChecked) exit(1);
+});
 foreach (['ru' => 'BFLOGIN', 'en' => 'SECLOGIN'] as $lang => $operation)
 {
 	$db->user['uLang'] = $lang;
 	View::getFormCert('login_frm');
-	$_IN = ['__Cert' => $cert = $_SESSION['_cert']['login_frm'][0]];
+	$_IN = $_POST = ['__Cert' => $cert = $_SESSION['_cert']['login_frm'][0]];
 	View::checkFormSecurity('login_frm');
 	confirmationCodeAssert(!View::chkFormCert($cert, 'login_frm'), 'Login certificate was reusable');
 	confirmationCodeAssert(opConfirmPrepare(7, $operation, ['url' => 'cabinet', 'remember' => true]), 'Mail was not queued');
@@ -253,4 +258,5 @@ confirmationCodeAssert($job['jType'] === 'sms' && $_SESSION['_confirm_code_mode'
 	&& $history['hMemo'] === opConfirmCodeMemo($match[1]) && strToArray($history['hParams'])['channel'] === 'sms',
 	'SMS format or stored confirmation changed');
 
+$formsChecked = true;
 echo "Confirmation code tests passed.\n";

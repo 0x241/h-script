@@ -29,6 +29,8 @@ final class ConfiguratorCsrf
 
 	public static function validate(mixed $submitted): void
 	{
+		if (!\HScript\Security\BrowserMutation::valid('csrf'))
+			throw new RuntimeException('Configurator request is invalid');
 		$known = self::token();
 		$submitted = is_string($submitted) ? $submitted : '';
 		if (!hash_equals($known, $submitted))
