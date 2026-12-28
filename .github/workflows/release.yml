@@ -14,6 +14,9 @@ concurrency:
 jobs:
   check:
     if: github.ref == 'refs/heads/main' && github.repository == '0x241/h-script'
+    permissions:
+      contents: read
+      checks: read
     uses: ./.github/workflows/checks.yml
   publish:
     needs: check
