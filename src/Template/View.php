@@ -975,7 +975,6 @@ public static function loadText($section, $file = "texts", $lang = "")
 }
 public static function sendMailToUser($mail, $section, $consts = [], $lang = "", $scope = "user")
 {
-    global $_cfg;
     if (!validMail($mail) || !$section) {
         return false;
     }
@@ -984,12 +983,7 @@ public static function sendMailToUser($mail, $section, $consts = [], $lang = "",
 	if (!$content) {
         return false;
     }
-	return Mailer::send(
-		$mail,
-		$content['subject'],
-		$content['message'],
-		$_cfg["Sys_NotifyMail"]
-	);
+	return Mailer::send($mail, $content['subject'], $content['message']);
 }
 public static function sendMailToAdmin($section, $consts = [])
 {

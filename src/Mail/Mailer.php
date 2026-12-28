@@ -30,8 +30,8 @@ final class Mailer
 		global $jobQueue;
 
 		self::$lastError = '';
-		if (!\validMail($to) || $message === '')
-			return self::fail('Invalid email recipient or empty message');
+		if (!self::validMessage($to, $message, $from))
+			return false;
 		if (!($jobQueue instanceof JobQueue))
 			return self::fail('Email queue is not initialized');
 		try
@@ -40,6 +40,7 @@ final class Mailer
 				'to' => $to,
 				'subject' => $subject,
 				'message' => $message,
+				// Keep the existing job format. This address is only a Reply-To.
 				'from' => $from,
 				'from_name' => $fromName,
 			)) > 0;
@@ -61,21 +62,21 @@ final class Mailer
 		string $from = '',
 		string $fromName = ''
 	): bool {
-		global $_GS, $_cfg;
+		global $_cfg;
 
 		self::$lastError = '';
-		if (!\validMail($to) || $message === '')
-			return self::fail('Invalid email recipient or empty message');
-
-		$from = self::normalizeFrom($from);
-		if ($from === '')
-			return self::fail('Sender address is not configured or invalid');
-		if ($fromName === '')
-			$fromName = self::siteName();
-
 		$host = trim((string)($_cfg['Mail_Host'] ?? ''));
 		if ($host === '')
 			return self::sendNative($to, $subject, $message, $from, $fromName);
+
+		if (!self::validMessage($to, $message, $from))
+			return false;
+		$sender = self::configuredSender();
+		if ($sender === '')
+			return self::fail('Sender address is not configured or invalid');
+		$customReply = $from !== '' && $from !== $sender;
+		if ($fromName === '' || $customReply)
+			$fromName = self::siteName();
 
 		$port = (int)($_cfg['Mail_Port'] ?? 0);
 		$port = $port > 0 ? $port : 25;
@@ -96,11 +97,12 @@ final class Mailer
 			$mail->Timeout = 15;
 			$mail->Username = $username;
 			$mail->Password = $password;
-			$mail->setFrom($from, $fromName);
+			$mail->setFrom($sender, $fromName);
+			$mail->Sender = $sender;
 			$mail->Subject = $subject;
 			$mail->msgHTML(self::styledMessage($subject, $message));
 			$mail->AltBody = EmailTemplate::plainText($message);
-			$mail->addReplyTo($from, $fromName);
+			$mail->addReplyTo($customReply ? $from : $sender, $customReply ? '' : $fromName);
 			$mail->addAddress($to);
 			$mail->isHTML(true);
 			$mail->CharSet = 'utf-8';
@@ -121,16 +123,15 @@ final class Mailer
 		string $from = '',
 		string $fromName = ''
 	): bool {
-		global $_GS;
-
 		self::$lastError = '';
-		if (!\validMail($to) || $message === '')
-			return self::fail('Invalid email recipient or empty message');
-
-		$from = self::normalizeFrom($from);
-		if ($from === '')
+		if (!self::validMessage($to, $message, $from))
+			return false;
+		$sender = self::configuredSender();
+		// PHP passes the fifth mail() argument to the local mail program.
+		if (!preg_match('/\A[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\z/', $sender))
 			return self::fail('Sender address is not configured or invalid');
-		if ($fromName === '')
+		$customReply = $from !== '' && $from !== $sender;
+		if ($fromName === '' || $customReply)
 			$fromName = self::siteName();
 
 		$sendmailPath = trim((string)ini_get('sendmail_path'));
@@ -138,7 +139,8 @@ final class Mailer
 		if (DIRECTORY_SEPARATOR === '/' && str_starts_with($sendmailBinary, '/') && !is_executable($sendmailBinary))
 			return self::fail('Native PHP mail transport is unavailable: ' . $sendmailBinary . ' does not exist; configure SMTP in the mail settings');
 
-		$sender = $fromName !== '' ? self::encodeHeader($fromName) . " <$from>" : $from;
+		$fromHeader = self::encodeHeader($fromName) . " <$sender>";
+		$replyHeader = $customReply ? "Reply-To: $from" . HS2_NL : '';
 		$boundary = 'hs-' . bin2hex(random_bytes(12));
 		$mimeBody = '--' . $boundary . "\r\n"
 			. "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
@@ -160,9 +162,10 @@ final class Mailer
 				self::encodeHeader($subject),
 				$mimeBody,
 				'Content-Type: multipart/alternative; boundary="' . $boundary . '"' . HS2_NL
-					. "From: $sender" . HS2_NL
+					. "From: $fromHeader" . HS2_NL
+					. $replyHeader
 					. 'MIME-Version: 1.0' . HS2_NL,
-				'-f' . $from
+				'-f' . $sender
 			);
 		}
 		catch (Throwable $e)
@@ -220,14 +223,29 @@ final class Mailer
 		return '=?UTF-8?B?' . base64_encode($value) . '?=';
 	}
 
-	private static function normalizeFrom(string $from): string
+	private static function validMessage(string $to, string $message, string $replyTo): bool
 	{
-		global $_GS;
+		if (!\validMail($to) || $message === '')
+			return self::fail('Invalid email recipient or empty message');
+		if ($replyTo !== '' && !\validMail($replyTo))
+			return self::fail('Invalid reply address');
+		return true;
+	}
 
-		if ($from === '')
-			$from = 'support';
-		if (!\validMail($from))
-			$from .= '@' . ($_GS['domain'] ?? '');
-		return \validMail($from) ? $from : '';
+	private static function configuredSender(): string
+	{
+		global $_cfg;
+
+		$sender = $_cfg['Sys_NotifyMail'] ?? '';
+		if ($sender === '')
+			$sender = $_cfg['sys_mail'] ?? '';
+		// Legacy installations may configure only the mailbox. Never use the request Host.
+		if (is_string($sender) && !str_contains($sender, '@')) {
+			$domain = getenv('APP_DOMAIN');
+			if (!is_string($domain) || !filter_var($domain, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME))
+				return '';
+			$sender = ($sender === '' ? 'support' : $sender) . '@' . $domain;
+		}
+		return \validMail($sender) ? $sender : '';
 	}
 }

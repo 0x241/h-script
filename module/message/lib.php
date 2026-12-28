@@ -16,7 +16,10 @@ function messageSend($from, $frommail, $to, $params, $topic, $text)
 {
 	global $db, $_cfg;
 	$usr = array('uLang' => '', 'uLogin' => '', 'uMail' => '');
-	if (!$frommail and !($usr = opReadUser($from)))
+	$frommail = $frommail ?? '';
+	if ($frommail !== '' && !validMail($frommail))
+		return 'mail_wrong';
+	if ($frommail === '' && !($usr = opReadUser($from)))
 		return 'user_not_found';
 	if (!is_array($params)) $params = array();
 	$params['lang'] = $params['lang'] ?? '';
@@ -25,13 +28,15 @@ function messageSend($from, $frommail, $to, $params, $topic, $text)
 	$params['group'] = intval($params['group'] ?? 0);
 	$params['full_email'] = $params['full_email'] ?? false;
 	$admin_reply = !empty($params['admin_reply']);
-	if ($frommail and !validMail($frommail))
-		return 'mail_wrong';
 	if (!is_array($to)) 
 		$to = array($to);
 	for ($i = count($to) - 1; $i >= 0; $i--)
-		if (!($u = trim($to[$i])))
+		if (!is_string($to[$i]))
+			return 'to_wrong';
+		elseif (!($u = trim($to[$i])))
 			unset($to[$i]);
+		elseif (str_starts_with($u, 'mailto:') && $u !== $to[$i])
+			return 'to_wrong';
 		else
 			$to[$i] = $u;
 	if (count($to) < 1)
@@ -45,11 +50,13 @@ function messageSend($from, $frommail, $to, $params, $topic, $text)
 	$users = array();
 	foreach ($to as $u)
 	{
-		if (StringHelper::textPos('mailto:', $u) == 0)
+		if (str_starts_with($u, 'mailto:'))
 		{
-			$u = trim(StringHelper::textSubStr($u, 7, 60)); // e-mail
+			$u = substr($u, 7);
+			if (!validMail($u))
+				return 'to_wrong';
 			$a = $db->fetch1Row($db->select('Users LEFT JOIN AddInfo ON auID=uID', '*', 'uMail=?', array($u)));
-			if (!$a and validMail($u))
+			if (!$a)
 				$a = array('uID' => 0, 'uMail' => $u, 'aName' => 'User', 'uLang' => $lang, 'aNoMail' => 0);
 		}
 		else
@@ -237,7 +244,7 @@ function messageThreadRecipient($thread, $sender_id, $prefer_customer = false)
 				if (!empty($row['uLogin']))
 					return (string)$row['uLogin'];
 				if (!empty($row['mMail']))
-					return 'mailto:' . trim((string)$row['mMail']);
+					return validMail($row['mMail']) ? 'mailto:' . $row['mMail'] : '';
 			}
 			$recipient_id = intval($row['recipient_uID'] ?? 0);
 			if (($recipient_id != $sender_id) and (intval($row['recipient_level'] ?? 0) < 50) and !empty($row['recipient_login']))
@@ -253,7 +260,7 @@ function messageThreadRecipient($thread, $sender_id, $prefer_customer = false)
 			if (!empty($row['uLogin']))
 				return (string)$row['uLogin'];
 			if (!empty($row['mMail']))
-				return 'mailto:' . trim((string)$row['mMail']);
+				return validMail($row['mMail']) ? 'mailto:' . $row['mMail'] : '';
 		}
 		if ((intval($row['recipient_uID'] ?? 0) != $sender_id) and !empty($row['recipient_login']))
 			return (string)$row['recipient_login'];
@@ -493,8 +500,7 @@ function messageDeleteConversationForAdmin($message_id)
 
 function sendMailToUser2($mail, $section, $consts = array(), $lang = '', $scope = 'user', $from = '')
 {
-	global $_GS, $_cfg;
-	if (!validMail($mail) or !$section)
+	if (!validMail($mail) || !$section || ($from !== '' && !validMail($from)))
 		return false;
 	$scope = $scope === 'admin' ? 'admin' : 'user';
 	$content = View::emailContent($section, $consts, $lang, $scope);
@@ -504,7 +510,7 @@ function sendMailToUser2($mail, $section, $consts = array(), $lang = '', $scope 
 		$mail,
 		$content['subject'],
 		$content['message'],
-		StringHelper::exValue($_cfg['Sys_NotifyMail'], $from)
+		$from
 	);
 }
 

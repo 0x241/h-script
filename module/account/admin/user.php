@@ -68,6 +68,10 @@ try
 			View::setError('state_wrong');
 		}
 		View::setError(opRegisterUserCheck($a, $id, true));
+		// Owners must confirm their own address through the account form too.
+		$self = (int)$id === _uid();
+		if ($self && $a['uMail'] !== $_user['uMail'])
+			goToURL(moduleToLink('account/change_mail'));
 		$a['uMode'] = View::normalizeTemplateMode($a['uMode'] ?? '');
 		if (!empty($_IN['uMode']) && !View::templateModeExists($a['uMode']))
 			View::setError('mode_wrong');
@@ -80,7 +84,8 @@ try
 				View::setError('bdate_wrong');
 			$statusFields .= ', uBTS';
 		}
-		$fields = 'uGroup, uLogin, uMail, uLevel, uLang, uMode, uTheme, uRef, uBFC, uWDDisable' . $statusFields .
+		$fields = 'uGroup, uLogin, ' . ($self ? '' : 'uMail, ') .
+			'uLevel, uLang, uMode, uTheme, uRef, uBFC, uWDDisable' . $statusFields .
 			StringHelper::valueIf($a['uPass'] ?? null, ', uPass, uPTS') . StringHelper::valueIf($a['uPIN'] ?? null, ', uPIN');
 		if ($actor_level < 99)
 			$db->update($table, $a, $fields, 'uID=?d and uLevel<?d', array($id, $actor_level));

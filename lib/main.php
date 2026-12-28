@@ -437,8 +437,9 @@ function _RQN($p)
 }
 function validMail($s)
 {
-    $mask = "|^.+@.+\\..+\$|";
-    return preg_match($mask, StringHelper::textLow($s));
+    return is_string($s) && $s !== '' && $s[0] !== '-'
+        && !preg_match('/[\x00-\x20\x7f]/', $s)
+        && filter_var($s, FILTER_VALIDATE_EMAIL) !== false;
 }
 function validURL($s)
 {
