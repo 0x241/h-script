@@ -3,6 +3,7 @@
 use HScript\Util\StringHelper;
 use HScript\Security\FailedLoginPolicy;
 use HScript\Security\LoginTotp;
+use HScript\Security\SafeUrl;
 
 use HScript\Template\View;
 
@@ -10,16 +11,7 @@ if (!function_exists('loginReturnUrl'))
 {
 	function loginReturnUrl($url): string
 	{
-		if (!is_string($url))
-			return '';
-		if (preg_match('/[\x00-\x1f\x7f]/', $url))
-			return '';
-		$url = trim($url);
-		// Validate the app-relative value as it will be passed to fullURL().
-		$parts = parse_url(trim(ltrim($url, '/')));
-		if ($url === '' || !is_array($parts) || isset($parts['scheme']) || isset($parts['host']) || str_starts_with($url, '//') || str_contains($url, '\\'))
-			return '';
-		return $url;
+		return is_string($url) ? SafeUrl::returnPath($url) : '';
 	}
 }
 

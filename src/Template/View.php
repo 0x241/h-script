@@ -1220,7 +1220,7 @@ public static function getFormCert($form = "")
 }
 public static function chkFormCert($s, $form = "")
 {
-    if (!isset($_SESSION) || !$s) {
+    if (!isset($_SESSION) || !is_string($s) || $s === '') {
         return false;
     }
     $form = self::getFormName($form);
@@ -1244,6 +1244,11 @@ public static function chkFormCert($s, $form = "")
     }
     return false;
 }
+public static function consumeFormCertificate($form = ""): bool
+{
+    return \HScript\Security\BrowserMutation::valid('__Cert')
+        && self::chkFormCert($_POST["__Cert"] ?? null, $form);
+}
 public static function checkFormSecurity($form = "")
 {
     if (strtoupper((string)($_SERVER["REQUEST_METHOD"] ?? "GET")) !== "POST") {
@@ -1251,7 +1256,7 @@ public static function checkFormSecurity($form = "")
         xSysStop("Security: Form submission requires POST", true);
     }
     $form = self::getFormName($form);
-    if (!self::chkFormCert(_IN("__Cert"), $form)) {
+    if (!self::consumeFormCertificate($form)) {
         http_response_code(403);
         xSysStop("Security: Wrong form certificate", true);
     }

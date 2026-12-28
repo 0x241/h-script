@@ -18,7 +18,7 @@ final class FinancialForm
 
     public static function check(string $action, string $form = ''): void
     {
-        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !SessionCsrf::valid($_POST['session_csrf'] ?? null)) {
+        if (!SessionCsrf::validRequest($_POST['session_csrf'] ?? null)) {
             http_response_code(403);
             xSysStop('Security: Wrong financial form token', true);
         }
@@ -29,7 +29,7 @@ final class FinancialForm
             xSysStop('Invalid financial submission key', true);
         }
         $certificate = $_POST['__Cert'] ?? '';
-        if (!is_string($certificate) || !preg_match('/^[a-f0-9]{64}$/D', $certificate)) {
+        if (!\HScript\Security\BrowserMutation::valid('__Cert') || !is_string($certificate) || !preg_match('/^[a-f0-9]{64}$/D', $certificate)) {
             http_response_code(403);
             xSysStop('Security: Wrong financial form certificate', true);
         }

@@ -2,21 +2,23 @@
 
 use HScript\Util\StringHelper;
 use HScript\Security\SessionCsrf;
+use HScript\Security\SafeUrl;
 
 use HScript\Template\View;
 
 require('module/auth.php');
 
+$referer = SafeUrl::returnPath((string)($_SERVER['HTTP_REFERER'] ?? ''), $_GS['root_url']);
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST')
 {
-	View::setPage('url', (string)($_SERVER['HTTP_REFERER'] ?? moduleToLink('index')));
+	View::setPage('url', $referer ?: moduleToLink('index'));
 	View::setPage('langs', $_cfg['UI__Langs']);
 	View::showPage();
 }
 
 if (View::sendedForm())
 	View::checkFormSecurity();
-elseif (!SessionCsrf::valid($_POST['session_csrf'] ?? null))
+elseif (!SessionCsrf::validRequest($_POST['session_csrf'] ?? null))
 {
 	http_response_code(403);
 	exit;
@@ -33,8 +35,9 @@ $mode = View::normalizeTemplateMode($requestedMode);
 $theme = is_string($_POST['theme'] ?? null) ? strtolower(trim($_POST['theme'])) : '';
 if (!in_array($theme, array('light', 'dark'), true))
 	$theme = '';
-$url = is_string($_POST['url'] ?? null) ? $_POST['url'] : (string)($_SERVER['HTTP_REFERER'] ?? '');
-if (fullURL(StringHelper::get1ElemL($url, '?')) == fullURL(moduleToLink('system')))
+$url = is_string($_POST['url'] ?? null) ? SafeUrl::returnPath($_POST['url'], $_GS['root_url']) : $referer;
+$url = ltrim($url, '/');
+if ($url === '' || fullURL(StringHelper::get1ElemL($url, '?')) == fullURL(moduleToLink('system')))
 	$url = moduleToLink('index');
 
 if ($lang !== '')

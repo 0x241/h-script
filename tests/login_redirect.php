@@ -49,6 +49,12 @@ $rejected = array(
 	"\n//evil.example",
 	"/cabinet\r\nLocation: evil.com",
 	"/cabinet\0",
+	'%2F%2Fother.invalid',
+	'/%252fother.invalid',
+	'/%25255cother.invalid',
+	'/https://other.invalid',
+	'account%0a',
+	'*',
 	'//',
 	'',
 );
@@ -80,5 +86,13 @@ foreach ($accepted as $url => $expected) {
 	$effective = HScript\Util\StringHelper::exValue('/cabinet', loginReturnUrl($url));
 	$assert($effective === $expected, 'Effective URL mismatch for accepted URL: ' . var_export($url, true));
 }
+
+$rootUrl = 'https://fixture.invalid/app/';
+foreach (['https://other.invalid/app/', 'http://fixture.invalid/app/', 'https://fixture.invalid:4430/app/',
+	'https://fixture.invalid/other/', $rootUrl . '//other.invalid', $rootUrl . 'account%250d'] as $url)
+	$assert(HScript\Security\SafeUrl::returnPath($url, $rootUrl) === '', 'Unexpected interface return path');
+$path = 'account?tab=security&label=A%2BB+C';
+$assert(HScript\Security\SafeUrl::returnPath($rootUrl . $path, $rootUrl) === $path, 'Interface return path changed');
+$assert(HScript\Security\SafeUrl::returnPath($path, $rootUrl) === $path, 'Relative interface path changed');
 
 echo "Login redirect tests passed: $checks checks.\n";

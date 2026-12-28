@@ -25,4 +25,9 @@ final class SessionCsrf
 			&& (bool)preg_match('/^[a-f0-9]{64}$/D', $submitted)
 			&& hash_equals(self::token(), $submitted);
 	}
+
+	public static function validRequest(mixed $submitted): bool
+	{
+		return BrowserMutation::valid('session_csrf') && self::valid($submitted);
+	}
 }

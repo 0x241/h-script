@@ -26,11 +26,13 @@ function cfgRun(string $root, array $args, string $input, int $expected = 0): st
 }
 
 // Controllers exit after dispatch. Run each request in a fresh CLI process, without a server or DB.
-function cfgRequest(string $root, string $route, bool|string $logged, array $post = [], string $lang = 'en'): array
+function cfgRequest(string $root, string $route, bool|string $logged, array $post = [], string $lang = 'en',
+	?string $method = null, ?string $origin = null): array
 {
 	$worker = <<<'PHP'
-	[$route, $logged, $_POST, $lang] = json_decode(stream_get_contents(STDIN), true, 16, JSON_THROW_ON_ERROR);
-	$_SERVER['REQUEST_METHOD'] = $_POST ? 'POST' : 'GET';
+	[$route, $logged, $_POST, $lang, $method, $origin] = json_decode(stream_get_contents(STDIN), true, 16, JSON_THROW_ON_ERROR);
+	$_SERVER['REQUEST_METHOD'] = $method ?? ($_POST ? 'POST' : 'GET');
+	if ($origin !== null) $_SERVER['HTTP_ORIGIN'] = $origin;
 	$_SERVER['SERVER_NAME'] = 'fixture.invalid';
 	$_GET = $route === '' ? [] : [$route => '1'];
 	require $argv[1];
@@ -43,13 +45,15 @@ function cfgRequest(string $root, string $route, bool|string $logged, array $pos
 	$_SESSION['_cfg_csrf'] = str_repeat('a', 64);
 	ob_start();
 	register_shutdown_function(static function () {
+		if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+		if (!session_start(['read_and_close' => true])) exit(1);
 		echo json_encode([http_response_code(), !empty($_SESSION['cfg_logged']), isset($_SESSION['_cfg_csrf']),
-			ob_get_clean()], JSON_THROW_ON_ERROR);
+			ob_get_clean(), $_SESSION['cfg_lang'], array_map('basename', get_included_files())], JSON_THROW_ON_ERROR);
 	});
 	require 'module/_config/index.php';
 	PHP;
 	return json_decode(cfgRun($root, ['-r', $worker, dirname(__DIR__) . '/vendor/autoload.php'],
-		json_encode([$route, $logged, $post, $lang], JSON_THROW_ON_ERROR)), true, 16, JSON_THROW_ON_ERROR);
+		json_encode([$route, $logged, $post, $lang, $method, $origin], JSON_THROW_ON_ERROR)), true, 16, JSON_THROW_ON_ERROR);
 }
 
 $fixture = dirname(__DIR__) . '/logs/configurator-' . bin2hex(random_bytes(8));
@@ -57,7 +61,7 @@ $dir = $fixture . '/module/_config';
 $path = $dir . '/pass';
 cfgPasswordAssert(mkdir($dir, 0700, true), 'Cannot create configurator fixture');
 try {
-	foreach (['index', 'translations', 'login', 'pass', 'password', 'prepare-password', '_header', '_footer'] as $file)
+	foreach (['index', 'translations', 'login', 'pass', 'setup', 'password', 'prepare-password', '_header', '_footer'] as $file)
 		copy(dirname(__DIR__) . "/module/_config/$file.php", "$dir/$file.php");
 	mkdir($fixture . '/lang', 0700);
 	foreach (['en', 'ru'] as $lang)
@@ -114,6 +118,35 @@ try {
 	cfgPasswordAssert($access && !$token && password_verify($original, $hash), 'Legacy login or upgrade failed');
 	$current = ['currentPass' => $original];
 	$session = hash('sha256', $hash);
+	// Stop at the real dispatcher, before any installation or maintenance work.
+	foreach (ConfiguratorRouteRegistry::all() as $route => $entry) {
+		[$code, $access, $token, , , $files] = cfgRequest($fixture, $route, $session, $csrf, 'en', 'PUT');
+		cfgPasswordAssert($code === 405 && $access && $token && !in_array("$route.php", $files, true),
+			"Unexpected method accepted by $route");
+		if ($route === 'login') continue;
+		[$code, $access, $token, , , $files] = cfgRequest($fixture, $route, false, $csrf);
+		cfgPasswordAssert($code === 302 && !$access && $token && !in_array("$route.php", $files, true), "Anonymous dispatch to $route");
+	}
+	foreach (['ru' => 'en', 'en' => 'ru'] as $lang => $other) {
+		$preference = ['cfg_preference' => 'lang', 'value' => $other];
+		foreach ([false, $session] as $identity) {
+			foreach ([[], ['csrf' => ['invalid']], ['csrf' => str_repeat('b', 64)]] as $bad) {
+				[$code, , $token, , $saved] = cfgRequest($fixture, 'login', $identity, $preference + $bad, $lang);
+				cfgPasswordAssert($code === 403 && $token && $saved === $lang, 'Invalid preference token');
+			}
+			[$code, , $token, , $saved] = cfgRequest($fixture, 'login', $identity, $preference + $csrf,
+				$lang, 'POST', 'https://other.invalid');
+			cfgPasswordAssert($code === 403 && $token && $saved === $lang, 'Cross-origin preference');
+			[$code, , $token, , $saved] = cfgRequest($fixture, 'login', $identity, $preference + $csrf,
+				$lang, 'POST', 'http://fixture.invalid');
+			cfgPasswordAssert($code === 303 && !$token && $saved === $other, 'Valid preference failed');
+		}
+	}
+	[$code, , $token, , , $files] = cfgRequest($fixture, 'setup', $session, ['bSave' => '1'] + $csrf,
+		'en', 'POST', 'https://other.invalid');
+	cfgPasswordAssert($code === 302 && $token && in_array('setup.php', $files, true) && !file_exists($fixture . '/_config.php'),
+		'Cross-origin setup was not refused');
+
 	cfgPasswordAssert(!cfgRequest($fixture, 'pass', true, $change + $current + $csrf)[1], 'Legacy session still valid');
 	foreach ([$change + $current, $change + $csrf, ['currentPass' => 'wrong'] + $change + $csrf,
 		['confirmPass' => 'wrong'] + $change + $current + $csrf] as $post) {

@@ -284,6 +284,7 @@ try
 	if (session_status() !== PHP_SESSION_ACTIVE)
 		session_start();
 	$token = ConfiguratorCsrf::token();
+	$_SERVER['REQUEST_METHOD'] = 'POST';
 	backupRejects(static fn() => ConfiguratorCsrf::consume(str_repeat('0', 64)), 'Invalid CSRF token was accepted');
 	ConfiguratorCsrf::consume($token);
 	backupAssert(ConfiguratorCsrf::token() !== $token, 'Consumed CSRF token was reused');

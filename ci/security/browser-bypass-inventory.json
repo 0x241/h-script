@@ -77,6 +77,62 @@
         "sha256": "721846372521b973f1e1467f1151e3dcba1e6efeb61af4f1624a935e23a5b261"
     },
     {
+        "path": "static/js/app.js",
+        "line": 68,
+        "kind": "js_attribute",
+        "count": 1,
+        "sha256": "891fbfb73a9fa19969fd6d2524abb9763b486223ddabf1cd7f92db295b451a1e"
+    },
+    {
+        "path": "static/js/app.js",
+        "line": 71,
+        "kind": "js_attribute",
+        "count": 1,
+        "sha256": "34cb0fe46c2591734f7673c191c55e6014f00ecb19d54c3b426871116fc5252e"
+    },
+    {
+        "path": "static/js/app.js",
+        "line": 72,
+        "kind": "js_attribute",
+        "count": 1,
+        "sha256": "265057e5df023ecbb03a25ddbd7e98ba9e623146b43bb6b13b5972a1535499e2"
+    },
+    {
+        "path": "static/js/app.js",
+        "line": 148,
+        "kind": "js_navigation",
+        "count": 1,
+        "sha256": "eaf90302573f82126fddce14750f35c694f467a5fd2580fb8c1c8346bddbedc0"
+    },
+    {
+        "path": "static/js/htmx.min.js",
+        "line": 1,
+        "kind": "js_attribute",
+        "count": 15,
+        "sha256": "e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447"
+    },
+    {
+        "path": "static/js/htmx.min.js",
+        "line": 1,
+        "kind": "js_eval",
+        "count": 4,
+        "sha256": "e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447"
+    },
+    {
+        "path": "static/js/htmx.min.js",
+        "line": 1,
+        "kind": "js_html",
+        "count": 11,
+        "sha256": "e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447"
+    },
+    {
+        "path": "static/js/htmx.min.js",
+        "line": 1,
+        "kind": "js_navigation",
+        "count": 1,
+        "sha256": "e209dda5c8235479f3166defc7750e1dbcd5a5c1808b7792fc2e6733768fb447"
+    },
+    {
         "path": "tpl/admin/edit.block.twig",
         "line": 34,
         "kind": "twig_sanitized_html",

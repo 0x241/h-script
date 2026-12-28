@@ -1,3 +1,4 @@
+const { fixtureImage } = require('./image-fixture.cjs');
 const { test, expect } = require('@playwright/test');
 
 const loginFixture = async (page, user) => {
@@ -8,6 +9,52 @@ const loginFixture = async (page, user) => {
   await form.locator('button[type="submit"]').click();
   await expect(page).toHaveURL(/\/cabinet(?:\?|$)/);
 };
+
+test('editor upload certificates are scoped, repeatable and invalidated by form consumption', async ({ page }) => {
+  await loginFixture(page, 'phase4-admin');
+  const file = await fixtureImage(page);
+  const upload = (cert, headers = {}) => page.request.post('/admin/news/upload', {
+    headers: { 'X-HS-Form-Cert': cert, ...headers },
+    multipart: { upload: file },
+    maxRedirects: 0,
+  });
+  await page.goto('/admin/account/users');
+  const unrelated = await page.locator('form:has(button[name$="_btnsetgroup"]) [name="__Cert"]').inputValue();
+  expect((await upload(unrelated)).status()).toBe(403);
+  for (const [url, field] of [['/admin/news?add', 'nTopic'], ['/admin/faq?add', 'fQuestion']]) {
+    await page.goto(url);
+    const form = page.locator(`form:has([name="${field}"])`).first();
+    const cert = await form.locator('[name="__Cert"]').inputValue();
+    expect((await upload('bad')).status()).toBe(403);
+    expect((await upload(cert, { Origin: 'https://attacker.invalid' })).status()).toBe(403);
+    expect((await upload(cert, { Origin: 'http://fixture.invalid', 'Sec-Fetch-Site': 'cross-site' })).status()).toBe(403);
+    // No Origin (API client) and same-origin browser headers both remain valid.
+    for (const headers of [{}, { Origin: 'http://fixture.invalid' }]) {
+      const response = await upload(cert, headers);
+      expect(response.status()).toBe(200);
+      const result = await response.json();
+      expect(result.url).toMatch(/\/upload\/news\/[^/]+\.png$/);
+      const stored = await page.request.get(result.url);
+      expect(stored.status()).toBe(200);
+      expect(stored.headers()['content-type']).toBe('image/png');
+      // Metadata and compression may change. Compare the decoded pixels.
+      expect(await page.evaluate(async url => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0);
+        return [image.naturalWidth, image.naturalHeight, ...ctx.getImageData(0, 0, 1, 1).data];
+      }, result.url)).toEqual([24, 16, 32, 128, 192, 255]);
+    }
+    // An invalid edit consumes the real form certificate before validation,
+    // without creating a news/FAQ row. Its old upload capability must expire.
+    const name = await form.getAttribute('name');
+    await page.request.post(url, { form: { [`${name}_btn`]: '1', __Cert: cert }, maxRedirects: 0 });
+    expect((await upload(cert)).status()).toBe(403);
+  }
+});
 
 test('public mutations reject GET and untrusted POST', async ({ page, request }) => {
   const expiredHtmx = await request.get('/cabinet', { headers: { 'HX-Request': 'true' }, maxRedirects: 0 });

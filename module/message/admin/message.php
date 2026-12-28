@@ -17,7 +17,7 @@ $el = array();
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['read_receipt']))
 {
-	if (!SessionCsrf::valid($_POST['session_csrf'] ?? null))
+	if (!SessionCsrf::validRequest($_POST['session_csrf'] ?? null))
 	{
 		http_response_code(403);
 		exit;

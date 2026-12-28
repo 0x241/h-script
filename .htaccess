@@ -7,8 +7,6 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
 RewriteRule ^(?:\.git|\.agents|\.codex|\.cfg|backup|bin|ci|compile|coverage|dist|docker|lib|logs|module|node_modules|tests|tpl|tpl_c|vendor)(?:/|$) - [F,L,NC]
 RewriteRule ^(?:_config(?:\.local)?\.php|composer\.(?:json|lock)|memory\.md|tasks\.md|future_work\.md|AGENTS\.md)$ - [F,L,NC]
-RewriteRule ^upload/.*\.(?:php|phtml|php[0-9]?|phps|cgi|pl|asp|aspx|shtml|shtm|fcgi|fpl|jsp|wml)$ - [F,L,NC]
-
 RewriteCond %{HTTP_HOST} ^www\.(.*)$ [NC]
 RewriteCond %{HTTPS} =on
 RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
@@ -16,6 +14,8 @@ RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
 RewriteCond %{HTTP_HOST} ^www\.(.*)$ [NC]
 RewriteRule ^ http://%1%{REQUEST_URI} [R=301,L]
 
+RewriteRule ^upload/(?:news|avatar)/[a-z0-9_-]+\.(?:jpe?g|png|gif|webp)$ - [END,NC]
+RewriteRule ^upload(?:/|$) - [F,L,NC]
 RewriteRule ^robots\.txt$ rw.php [L,NC]
 
 RewriteCond %{REQUEST_URI} !\.(gif|jpg|jpeg|png|ico|svg|swf|txt|js|css|zip|htc|ttf|otf|eot|woff|woff2|pdf)$ [NC]

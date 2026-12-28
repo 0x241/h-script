@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Phase 1 review gate. The snapshot is deliberately exact: a changed bypass
+ * The snapshot is deliberately exact: a changed bypass
  * requires a new inventory review even when the number of bypasses is stable.
  */
 function securityInventoryFind(string $source, string $path): array
@@ -13,7 +13,7 @@ function securityInventoryFind(string $source, string $path): array
     $patterns = $twig ? array(
         'twig_raw' => '/\|\s*raw\b/i',
         'twig_sanitized_html' => '/\|\s*safe_html\b/i',
-        'twig_autoescape' => '/\{%\s*autoescape\b/i',
+        'twig_autoescape' => '/\{%[-~]?\s*autoescape\b/i',
         'script_tag' => '/<script\b/i',
         'event_attribute' => '/(?<![$\w])\bon[a-z]+\s*=/i',
         'htmx_code' => '/\b(?:data-)?hx-on(?:-|:)\w*/i',
@@ -23,7 +23,12 @@ function securityInventoryFind(string $source, string $path): array
         'twig_safe_html_registration' => '/\bis_safe\s*[\'\"]\s*=>\s*\[[\'\"]html[\'\"]\]/i',
         'php_script_tag' => '/<script\b/i',
         'php_event_attribute' => '/(?<![$\w])\bon[a-z]+\s*=/i',
-    ) : array());
+    ) : array(
+        'js_html' => '/\b(?:innerHTML|outerHTML|insertAdjacentHTML|srcdoc|createContextualFragment|parseFromString|setHTMLUnsafe)\b|\bdocument\s*\.\s*write(?:ln)?\b|\.\s*html\s*\(/i',
+        'js_eval' => '/\b(?:eval|Function)\s*\(|\bset(?:Timeout|Interval)\s*\(\s*[\x22\x27\x60]/',
+        'js_navigation' => '/\blocation\s*(?:\.\s*(?:assign|replace)\b|(?:\.\s*href\s*)?=(?!=))|\bwindow\s*\.\s*open\s*\(/',
+        'js_attribute' => '/\bsetAttribute(?:NS)?\s*\(|\.\s*(?:src|href|on\w+)\s*=(?!=)/i',
+    ));
 
     $findings = array();
     foreach (preg_split('/\r\n|\r|\n/', $source) as $lineNumber => $line) {
@@ -50,20 +55,21 @@ function securityInventoryFind(string $source, string $path): array
 function securityInventoryScan(string $root): array
 {
     $findings = array();
-    foreach (array('tpl', 'module', 'lib', 'src') as $directory) {
+    foreach (array('tpl', 'module', 'lib', 'src', 'static/js') as $directory) {
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(
             $root . '/' . $directory,
             FilesystemIterator::SKIP_DOTS
         ));
         foreach ($iterator as $file) {
-            if (!$file->isFile() || !preg_match('/\.(?:twig|php)$/', $file->getFilename())) {
+            if (!$file->isFile() || !preg_match('/\.(?:twig|php|[cm]?js)$/', $file->getFilename())) {
                 continue;
             }
             $path = substr($file->getPathname(), strlen($root) + 1);
-            array_push($findings, ...securityInventoryFind(
-                (string)file_get_contents($file->getPathname()),
-                str_replace(DIRECTORY_SEPARATOR, '/', $path)
-            ));
+            $source = file_get_contents($file->getPathname());
+            if ($source === false) {
+                throw new RuntimeException("Cannot read $path");
+            }
+            array_push($findings, ...securityInventoryFind($source, str_replace(DIRECTORY_SEPARATOR, '/', $path)));
         }
     }
     usort($findings, static fn(array $a, array $b): int =>
@@ -87,6 +93,15 @@ function securityInventoryTest(): void
     $php = securityInventoryFind("['is_safe' => ['html']]", 'src/fixture.php');
     if (count($php) !== 1 || $php[0]['kind'] !== 'twig_safe_html_registration') {
         throw new RuntimeException('Scanner missed the implicit Twig escaping bypass');
+    }
+    $js = securityInventoryFind(
+        'node.innerHTML = text; node.insertAdjacentHTML(position, text); location.assign(path); node.setAttribute(key, value); Function(text);',
+        'static/js/fixture.js'
+    );
+    if (array_column($js, 'count', 'kind') !== ['js_html' => 2, 'js_eval' => 1, 'js_navigation' => 1, 'js_attribute' => 1]
+        || securityInventoryFind('node.textContent = text;', 'static/js/fixture.js')
+        || securityInventoryFind('{{ value }}', 'tpl/fixture.twig')) {
+        throw new RuntimeException('Unexpected DOM or escaped text inventory');
     }
     echo "Security inventory scanner tests passed.\n";
 }

@@ -13,7 +13,7 @@ foreach ($_currs as $cid => $c)
 		break;
 	}
 
-if (!$el)
+if (empty($el))
 	View::ShowInfo('*Error', moduleToLink('balance/admin/currs'));
 
 $uri = FullURL(moduleToLink());
@@ -30,12 +30,7 @@ if (!$code = _GET('code'))
 	GoToURL(YandexMoney\API::buildObtainTokenUrl($el['PAPI']['id'], $uri, $scope) . '&state=' . rawurlencode($oauthState));
 }
 
-$pendingState = $_SESSION['_ym_oauth_state'] ?? null;
-unset($_SESSION['_ym_oauth_state']);
-$returnedState = $_GET['state'] ?? null;
-if (!is_array($pendingState) || !is_string($returnedState)
-	|| (int)($pendingState['expires'] ?? 0) < time()
-	|| !hash_equals((string)($pendingState['token'] ?? ''), $returnedState))
+if (!\HScript\Security\OAuthState::consume($_GET['state'] ?? null))
 {
 	http_response_code(403);
 	exit;

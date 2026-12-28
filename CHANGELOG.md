@@ -5,7 +5,20 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-No changes recorded after the 1.0.10 release candidate.
+### Security
+
+- Check request origin and session credentials on browser writes, including
+  HTMX requests. Invalidate pending credentials when the session ID changes.
+- When TLS terminates at a proxy, configure its exact address in
+  `TRUSTED_PROXY_CIDRS`, preserve Host and overwrite X-Forwarded-Proto
+  before upgrading. A scheme mismatch can cause HTTP 403 on sign-in.
+- Validate and re-encode avatar and editor uploads as static images.
+  Enable PHP fileinfo, EXIF and GD with WebP for image processing.
+  Only image URLs under `upload/news/` and `upload/avatar/` are served.
+  Move custom public assets elsewhere. On shared hosting, update both
+  Apache rules files, including `upload/.htaccess`, without deleting uploads.
+- Restrict login and interface return links to the site and align response
+  headers across hosting options.
 
 ## [1.0.10] - 2026-10-28
 
