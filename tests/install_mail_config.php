@@ -17,7 +17,6 @@ $files = array(
 	'docker/runtime/install-db.php',
 	'docker-compose.yml',
 	'docker/env.example',
-	'.gitlab-ci.yml',
 	'README.md',
 );
 
@@ -40,7 +39,7 @@ $installerSource = (string)file_get_contents($root . '/docker/runtime/install-db
 if (!str_contains($installerSource, "getenv(\$name . '_FILE')"))
 	throw new RuntimeException('Installer does not resolve Docker-style secret files');
 
-foreach (array('docker-compose.yml', 'docker/env.example', '.gitlab-ci.yml', 'README.md') as $relativeFile)
+foreach (array('docker-compose.yml', 'docker/env.example', 'README.md') as $relativeFile)
 {
 	$content = (string)file_get_contents($root . '/' . $relativeFile);
 	if (!str_contains($content, 'INSTALL_MAIL_PASSWORD_B64'))

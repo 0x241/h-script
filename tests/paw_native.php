@@ -11,7 +11,8 @@ $checks=0;
 function pawNativeCheck(bool $ok,string $message):void {global $checks;if(!$ok)throw new RuntimeException($message);$checks++;}
 function pawNativeReject(callable $f):void{try{$f();throw new LogicException('Unexpected acceptance');}catch(CallbackValidationException|InvalidArgumentException){pawNativeCheck(true,'Rejected');}}
 $config=['key'=>'sk_sandbox_synthetic_native_key','_provider_enabled'=>true,'_provider_id'=>1,'_provider_public'=>str_repeat('a',32),'_provider_version'=>1,'_provider_environment'=>'sandbox'];
-$o=['oID'=>9,'ouID'=>1,'ocID'=>4,'cCID'=>'PAW','cCurrID'=>'USD','cProviderID'=>1,'oSum'=>'25.000000','oComis'=>'2.500000','cNumDec'=>2];
+$o=['oID'=>9,'ouID'=>1,'ocID'=>4,'cCID'=>'PAW','cCurrID'=>'USD','cProviderID'=>1,'oSum'=>'25.000000','oComis'=>'2.500000','cNumDec'=>2,
+    'cCASHINInt'=>0,'cCASHINMin'=>'0','cCASHINMax'=>'0','cCASHINComis'=>'0','cCASHINComisMin'=>'2.50','cCASHINComisMax'=>'0'];
 $proof=PawContract::capture($o,$config);$now=time();
 $invoice=['order_id'=>str_repeat('b',24),'billing_type'=>'VARY','fiat_currency'=>'USD','fiat_amount'=>'25','extra'=>'9','metadata'=>PawContract::metadata($proof),'fee_bearer'=>'client','status'=>'created','created_at'=>(string)$now,'expires_at'=>(string)($now+3600),'sandbox'=>true];
 final class SyntheticPawInvoiceGateway extends PawPayments{
@@ -48,6 +49,52 @@ pawNativeCheck($binding['amount']==='12.34' && $binding['net']==='9.84','actual 
 $numeric=str_replace('"fiat_amount":"12.34"','"fiat_amount":12.34',json_encode($paid,JSON_THROW_ON_ERROR));
 $verifiedNumeric=$manager->handleCallback('PAW',pawNativeSigned($numeric,$config),$config);
 pawNativeCheck(PawContract::validate($o,$verifiedNumeric,$form,$attempt)===$binding,'JSON money retains numeric lexeme exactly');
+pawNativeReject(static fn()=>PawContract::validate($o,array_replace($verified,['sum'=>'12.35']),$form,$attempt));
+
+// The same initial fee can represent either a fixed minimum or a percentage.
+$variable=array_replace($o,['cCASHINMin'=>'2','cCASHINMax'=>'40','cCASHINComis'=>'10','cCASHINComisMin'=>'1','cCASHINComisMax'=>'3']);
+$variableForm=$gateway->processDeposit(array_replace($params,['callback_fee_policy'=>$variable]));
+$variableForm['inbound_intent']=$attempt;
+pawNativeCheck(!isset($gateway->fields['cashin']) && $gateway->fields['metadata']===$invoice['metadata'],'local policy stays in the checkout');
+foreach([['partially_paid','2','1','1.00'],['partially_paid','12.35','1.24','11.11'],['paid_over','31.25','3','28.25'],['paid_over','40','3','37.00']] as [$status,$actual,$fee,$net]){
+    $payment=array_replace($paid,['fiat_amount'=>$actual,'status'=>$status]);
+    $result=PawContract::validate($o,pawNativeVerified($payment,$config),$variableForm,$attempt);
+    pawNativeCheck($result['commission']===$fee && $result['net']===$net,'frozen percentage, rounding and bounds for '.$actual);
+}
+foreach(['1.99','40.01'] as $actual){
+    $payment=array_replace($paid,['fiat_amount'=>$actual]);
+    pawNativeReject(static fn()=>PawContract::validate($o,pawNativeVerified($payment,$config),$variableForm,$attempt));
+}
+$integerForm=$gateway->processDeposit(array_replace($params,['callback_fee_policy'=>array_replace($variable,['cCASHINInt'=>1])]));
+$integerForm['inbound_intent']=$attempt;
+pawNativeReject(static fn()=>PawContract::validate($o,$verified,$integerForm,$attempt));
+pawNativeCheck(PawContract::validate($o,pawNativeVerified(array_replace($paid,['fiat_amount'=>'12.00']),$config),$integerForm,$attempt)['net']==='10.80','integer rule accepts whole units');
+pawNativeReject(static fn()=>PawContract::capture(array_replace($variable,['oComis'=>'2.49']),$config));
+$precise=array_replace($o,['cNumDec'=>6,'cCASHINComis'=>'0.01','cCASHINComisMin'=>'0','oComis'=>'0.002500']);
+$preciseForm=$gateway->processDeposit(array_replace($params,['callback_fee_policy'=>$precise]));
+$preciseForm['inbound_intent']=PawContract::capture($precise,$config)['intent'];
+$tiny=pawNativeVerified(array_replace($paid,['fiat_amount'=>'0.005000']),$config);
+$result=PawContract::validate($precise,$tiny,$preciseForm,$preciseForm['inbound_intent']);
+pawNativeCheck($result['commission']==='0.000001' && $result['net']==='0.004999','half-up at six decimal places');
+$saved=PawContract::form($o,$variableForm);
+unset($saved['cashin']['cCASHINMax']);
+pawNativeReject(static fn()=>PawContract::validate($o,$verified,array_replace($variableForm,['paw_proof'=>json_encode($saved,JSON_THROW_ON_ERROR)]),$attempt));
+
+$legacy=PawContract::form($o,$form);
+unset($legacy['cashin']);
+$legacyForm=array_replace($form,['paw_proof'=>json_encode($legacy,JSON_THROW_ON_ERROR)]);
+$exact=pawNativeVerified(array_replace($paid,['fiat_amount'=>'25','status'=>'success']),$config);
+pawNativeCheck(PawContract::validate($variable,$exact,$legacyForm,$attempt)===['profile'=>$legacy,'amount'=>'25.00','status'=>'success','processed_at'=>$now,'net'=>'22.50'],'unchanged legacy receipt retains exact replay shape');
+pawNativeReject(static fn()=>PawContract::validate($variable,$verified,$legacyForm,$attempt));
+foreach([['partially_paid','12.34','9.84'],['paid_over','31.25','28.75']] as [$status,$actual,$net]){
+    $finished=array_replace($variable,['oState'=>3,'oSum'=>$actual]);
+    $repeated=pawNativeVerified(array_replace($paid,['fiat_amount'=>$actual,'status'=>$status]),$config);
+    $receipt=['profile'=>$legacy,'amount'=>$actual,'status'=>$status,'processed_at'=>$now,'net'=>$net];
+    pawNativeCheck(PawContract::validate($finished,$repeated,$legacyForm,$attempt)===$receipt,'exact legacy receipt for '.$status);
+    pawNativeReject(static fn()=>PawContract::validate($finished,$exact,$legacyForm,$attempt));
+    pawNativeReject(static fn()=>PawContract::validate(array_replace($finished,['oComis'=>'2.49']),$repeated,$legacyForm,$attempt));
+    pawNativeReject(static fn()=>PawContract::validate($variable,$repeated,$legacyForm,$attempt));
+}
 foreach(['0.000000000000000000001','1e2','999999999999','-1','0','2.50','12.341'] as $amount){$bad=$paid;$bad['fiat_amount']=$amount;pawNativeReject(static fn()=>PawContract::validate($o,pawNativeVerified($bad,$config),$form,$attempt));}
 foreach([['fiat_currency'=>'EUR'],['initial_fiat_amount'=>'24.99'],['billing_type'=>'STATIC'],['order_id'=>str_repeat('c',24)],['fee_bearer'=>'merchant'],['created_at'=>(string)($now-1)],['expires_at'=>(string)($now+60)],['permanent_address_id'=>'id']] as $change){$bad=array_replace($paid,$change);pawNativeReject(static fn()=>PawContract::validate($o,pawNativeVerified($bad,$config),$form,$attempt));}
 foreach(['success','paid_over'] as $status){$bad=$paid;$bad['status']=$status;pawNativeCheck(PawContract::validate($o,pawNativeVerified($bad,$config),$form,$attempt)['status']===$status,'terminal status');}

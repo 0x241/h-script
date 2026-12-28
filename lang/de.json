@@ -1,6 +1,5 @@
 {
     "calc.limit.text": "Die Parameter überschreiten die Grenzen des Rechners. Reduzieren Sie den Betrag oder die Anzahl der Gutschriften.",
-    "about.title": "Über das Projekt",
     "account.detach.confirm": "Confirm detachment account '{{domain}}'",
     "account.detach.link": "detach",
     "admin.category.default": "Other",

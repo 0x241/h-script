@@ -31,12 +31,14 @@ services:
       APP_ENV: ${APP_ENV:-production}
       APP_DEBUG: ${APP_DEBUG:-0}
       APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN}
+      APP_PORT: ${APP_PORT:-8080}
       APP_SYS_ID: ${APP_SYS_ID:?set stable APP_SYS_ID}
       CRON_TOKEN: ${CRON_TOKEN:-}
       APP_SYS_MAIL: ${APP_SYS_MAIL:?set APP_SYS_MAIL}
       APP_CFG_LINK: ${APP_CFG_LINK:-_cfg}
       APP_HTTP_USER_AGENT: ${APP_HTTP_USER_AGENT:-}
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128}
+      CLOUDFLARE_PROXY_CIDRS: ${CLOUDFLARE_PROXY_CIDRS:-}
       OBSERVABILITY_LOG_PATH: ${OBSERVABILITY_LOG_PATH:-/var/www/shared/logs/observability.ndjson}
       OBSERVABILITY_METRICS_PATH: ${OBSERVABILITY_METRICS_PATH:-/var/www/shared/logs/metrics.ndjson}
       OBSERVABILITY_LOG_MAX_BYTES: ${OBSERVABILITY_LOG_MAX_BYTES:-20971520}
@@ -159,7 +161,18 @@ services:
         aliases:
           - ${APP_NETWORK_ALIAS:-hscript-app}
     healthcheck:
-      test: ["CMD-SHELL", "php bin/observability.php process >/dev/null && curl -fsS -H \"Host: $${APP_DOMAIN}\" \"http://127.0.0.1/$${APP_CFG_LINK:-_cfg}?update\" -o /dev/null || exit 1"]
+      test:
+        - CMD-SHELL
+        - |
+          php bin/observability.php process >/dev/null || exit 1
+          path="$${APP_CFG_LINK:-_cfg}?update"
+          if [ ! -s /var/www/html/module/_config/pass ]; then
+            case "$${APP_ENV:-production}" in
+              local|dev|development) path="" ;;
+              *) [ "$${ALLOW_EMPTY_CONFIGURATOR_PASSWORD:-0}" = 1 ] && path="" ;;
+            esac
+          fi
+          curl -fsS -H "Host: $${APP_DOMAIN}" "http://127.0.0.1/$$path" -o /dev/null || exit 1
       interval: 30s
       timeout: 5s
       retries: 3
@@ -188,6 +201,7 @@ services:
       APP_CFG_LINK: ${APP_CFG_LINK:-_cfg}
       APP_HTTP_USER_AGENT: ${APP_HTTP_USER_AGENT:-}
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128}
+      CLOUDFLARE_PROXY_CIDRS: ${CLOUDFLARE_PROXY_CIDRS:-}
       OBSERVABILITY_LOG_PATH: ${OBSERVABILITY_LOG_PATH:-/var/www/shared/logs/observability.ndjson}
       OBSERVABILITY_METRICS_PATH: ${OBSERVABILITY_METRICS_PATH:-/var/www/shared/logs/metrics.ndjson}
       OBSERVABILITY_LOG_MAX_BYTES: ${OBSERVABILITY_LOG_MAX_BYTES:-20971520}

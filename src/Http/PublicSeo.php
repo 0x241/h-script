@@ -18,7 +18,6 @@ final class PublicSeo
         'review' => ['reviews.'],
         'udp/rules' => ['rules.'],
         'udp/intro' => ['intro.'],
-        'udp/about' => ['about.'],
     ];
 
     /** Only raw editorial fields, before View removes multilingual markers. */

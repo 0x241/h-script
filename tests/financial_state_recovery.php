@@ -32,14 +32,14 @@ function stateFingerprint(): string
     return hash('sha256',serialize($all));
 }
 
-function stateReconciled(int $auditRows): void
+function stateReconciled(int $auditRows, int $linkedNonzero = 0): void
 {
     global $pdo;
+    financialAssert((int)financialValue("SELECT COUNT(*) FROM Hist WHERE hOper='BAL'")===$auditRows,'exact BAL event count');
     $before=stateFingerprint();$report=(new FinancialReconciler())->run($pdo,0);
     financialAssert($before===stateFingerprint(),'reconciliation is strictly read-only');
     foreach ($report['checks'] as $id=>$check) {
-        // Track the exact expected F01 delta; no blanket finding exclusion.
-        $expected=$id==='balance_history_incomplete' ? $auditRows : 0;
+        $expected=$id==='balance_history_incomplete' ? $auditRows-$linkedNonzero : 0;
         financialAssert($check['count']===$expected,'exact reconciliation findings: '.$id);
     }
 }
@@ -77,7 +77,7 @@ foreach (['no_op','throw','state_only'] as $mode) {
             };
             financialAssert($retry===true,'same operation can retry after fault');
             $delta=$action==='complete' && $kind!=='CASHOUT' ? 2 : 1;
-            stateReconciled($audits+$delta);
+            stateReconciled($audits+$delta, $action==='complete' ? $delta : 0);
             financialAssert((int)financialValue("SELECT oState FROM Opers WHERE oID=$oid")===$target,'retry saves intended state');
         }
     }
@@ -142,7 +142,7 @@ foreach (['no_op','throw','state_only'] as $mode) {
         finally { $pdo->exec('DROP TRIGGER fixture_state_fault'); }
         financialAssert($before===stateFingerprint(),'deposit late failure restores all tables');stateReconciled(3);
         $retry=match($action) {'add'=>opDepoAdd(1,1,'10',$did),'sub'=>opDepoSub(1,1,'10',$did),default=>opDepoClose(1,1,$did)};
-        financialAssert($action==='close' ? is_int($retry) : $retry===true,'deposit can retry after late failure');stateReconciled(5);
+        financialAssert($action==='close' ? is_int($retry) : $retry===true,'deposit can retry after late failure');stateReconciled(5, $action==='sub' ? 1 : 0);
     }
 }
 
@@ -178,7 +178,7 @@ foreach (['begin','commit_before','commit_after'] as $point) {
     $faultPDO->fault=$point;
     try { $store->execute('fixture:state-recovery','transaction-fault',1,$hash,$work);throw new LogicException('Missing transaction fault'); }
     catch (RuntimeException $e) { financialAssert(str_starts_with($e->getMessage(),'synthetic '),'transaction fault reached'); }
-    financialAssert(!$pdo->inTransaction(),'transaction owner cleans up after fault');stateReconciled($point==='commit_after'?4:1);
+    financialAssert(!$pdo->inTransaction(),'transaction owner cleans up after fault');stateReconciled($point==='commit_after'?4:1, $point==='commit_after'?2:0);
     if ($point!=='commit_after') financialAssert(stateFingerprint()===$before,'uncommitted fault has no effects');
     else {
         financialWallet(1,1,'75.000000');financialWallet(2,1,'25.000000');
@@ -188,7 +188,7 @@ foreach (['begin','commit_before','commit_after'] as $point) {
     $retry=$store->execute('fixture:state-recovery','transaction-fault',1,$hash,$work);
     financialAssert($retry->status===201 && $retry->replayed===($point==='commit_after'),'retry reflects commit outcome');
     financialAssert($calls===($point==='commit_before'?2:1),'retry only runs uncommitted work');
-    financialWallet(1,1,'75.000000');financialWallet(2,1,'25.000000');stateReconciled(4);
+    financialWallet(1,1,'75.000000');financialWallet(2,1,'25.000000');stateReconciled(4,2);
     $after=stateFingerprint();$again=$store->execute('fixture:state-recovery','transaction-fault',1,$hash,$work);
     financialAssert($again->replayed && $again->data===$retry->data && $after===stateFingerprint(),'original committed response replays exactly');
 }

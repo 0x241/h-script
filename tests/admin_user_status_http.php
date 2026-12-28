@@ -8,6 +8,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 if (getenv('H_SCRIPT_STATUS_TEST') !== '1' || getenv('APP_DOMAIN') !== 'fixture.invalid'
     || getenv('DB_HOST') !== 'database:3306' || getenv('DB_USER') !== 'fixture' || getenv('DB_NAME') !== 'fixture') exit(2);
 require dirname(__DIR__) . '/vendor/autoload.php';
+require_once dirname(__DIR__) . '/module/account/ga/class.GoogleAuthenticator.php';
 
 function statusCheck(bool $ok, string $message): void
 {
@@ -52,8 +53,8 @@ function readForm(CurlHandle $client, string $path, string $field = 'uMail'): ar
 
 $db = new Connection();
 statusCheck($db->open('database:3306', 'fixture', 'fixture', getenv('DB_PASSWORD')), 'Fixture DB unavailable');
-foreach (['Account' => ['LoginCaptcha' => 0], 'Sys' => ['NeedReConfig' => 0, 'AdminMail' => ''],
-          'Sec' => ['IP' => 0, 'MinPIN' => 0, 'MinSQA' => 0]] as $module => $settings)
+foreach (['Account' => ['LoginCaptcha' => 0, 'RegMode' => 3], 'Sys' => ['NeedReConfig' => 0, 'AdminMail' => ''],
+          'Sec' => ['IP' => 0, 'BFC' => 3, 'MinPIN' => 0, 'MinSQA' => 0]] as $module => $settings)
     foreach ($settings as $prop => $value)
         $db->replace('Cfg', ['Module' => $module, 'Prop' => $prop, 'Val' => $value]);
 
@@ -74,9 +75,54 @@ foreach (['ru' => 'd.m.Y H:i', 'en' => 'm/d/Y H:i'] as $lang => $format) {
     }
     $client = curl_init();
     curl_setopt_array($client, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => '', CURLOPT_TIMEOUT => 15,
-        CURLOPT_PROXY => '', CURLOPT_RESOLVE => ['fixture.invalid:80:127.0.0.1']]);
+        CURLOPT_PROXY => '', CURLOPT_RESOLVE => ['fixture.invalid:80:127.0.0.1'], CURLOPT_HTTPHEADER => ["Accept-Language: $lang"]]);
+    $registration = requestPage($client, '/registration');
+    statusCheck(str_contains($registration, $text['auth.register.closed.text'])
+        && !str_contains($registration, 'name="register_frm"') && !str_contains($registration, 'name="Invite"'), "Closed invite mode $lang");
+
+    $ga = new GoogleAuthenticator();
+    $secret = $ga->generateSecret();
+    $member = "member-$lang";
+    $memberId = $db->insert('Users', ['uLogin' => $member, 'uPass' => $hash, 'uMail' => "$member@fixture.invalid",
+        'uLevel' => 1, 'uLang' => $lang, 'uState' => 1]);
+    $db->insert('AddInfo', ['auID' => $memberId, 'aName' => $member, 'aGA' => $secret, 'aNeedReConfig' => 0]);
+    $route = 'account?tab=security&label=A%2BB+C';
+    $loginPath = '/login?url=' . rawurlencode($route);
+    [$form, $page] = readForm($client, $loginPath, 'Login');
+    statusCheck($form['URL'] === $route && $form['GA'] === '' && $form['Pass'] === ''
+        && $page->evaluate('string(//label[@for="login_frm_GA"])') === $text['auth.field.ga_code'], "Login controls $lang");
+    $credentials = ['Login' => $member, 'Pass' => $password, 'Remember' => '1'];
+    requestPage($client, '/login', ['__Cert' => 'invalid'] + $credentials + $form, 403);
+    $retry = requestPage($client, '/login', $credentials + readForm($client, $loginPath, 'Login')[0]);
+    statusCheck(str_contains($retry, $text['auth.error.ga_wrong'])
+        && str_contains($retry, htmlspecialchars($route, ENT_QUOTES)), "Missing code keeps return route $lang");
+    statusCheck((int)$db->fetch1($db->select('Users', 'uBFC', 'uID=?d', [$memberId])) === 1, 'Only the submitted login counted');
+    $code = $ga->getCode($secret);
+    $padded = requestPage($client, '/login', ['GA' => " $code"] + $credentials + readForm($client, $loginPath, 'Login')[0]);
+    statusCheck(str_contains($padded, $text['auth.error.ga_wrong']), "Padded code accepted $lang");
+    $form = readForm($client, $loginPath, 'Login')[0];
+    requestPage($client, '/login', ['GA' => $code] + $credentials + $form, 302);
+    statusCheck(curl_getinfo($client, CURLINFO_REDIRECT_URL) === "http://fixture.invalid/$route", "Login destination $lang");
+    $sessions = array_values(array_filter(curl_getinfo($client, CURLINFO_COOKIELIST),
+        static fn(string $cookie): bool => str_contains($cookie, "\tsess\t")));
+    statusCheck(count($sessions) === 1 && str_starts_with(rawurldecode(explode("\t", $sessions[0])[6]), 'r:'), 'Remember cookie');
+    curl_setopt($client, CURLOPT_COOKIELIST, 'ALL');
+    curl_setopt($client, CURLOPT_COOKIELIST, $sessions[0]);
+    requestPage($client, "/$route", null, 302);
+    statusCheck(curl_getinfo($client, CURLINFO_REDIRECT_URL) === "http://fixture.invalid/$route", "Restored destination $lang");
+    requestPage($client, "/$route");
+    statusCheck((int)$db->fetch1($db->select('Users', 'uBFC', 'uID=?d', [$memberId])) === 0, 'Successful login cleared attempts');
+    requestPage($client, $loginPath, null, 302);
+    statusCheck(curl_getinfo($client, CURLINFO_REDIRECT_URL) === "http://fixture.invalid/$route", "Signed-in destination $lang");
+    curl_setopt($client, CURLOPT_COOKIELIST, 'ALL');
+    $replay = requestPage($client, '/login', ['GA' => $code] + $credentials + readForm($client, $loginPath, 'Login')[0]);
+    statusCheck(str_contains($replay, $text['auth.error.ga_wrong']), "Code reused with a new form certificate and session $lang");
+    statusCheck((int)$db->fetch1($db->select('Users', 'uBFC', 'uID=?d', [$memberId])) === 1, "Replay counter $lang");
+
     [$data] = readForm($client, '/login', 'Login');
     requestPage($client, '/login', ['Login' => $login, 'Pass' => $password] + $data, 302);
+    requestPage($client, '/admin/account/user/addinfo?id=1', null, 403);
+    readForm($client, "/admin/account/user/addinfo?id=$memberId", 'aFailedLoginThreshold');
 
     $list = '/admin/account/users';
     [$filter, $dom] = readForm($client, $list, 'uState');

@@ -12,6 +12,11 @@ has_value_or_file() {
 
 mkdir -p /run/apache2 /var/log/apache2 logs tpl_c upload compile backup .cfg
 chown -R www-data:www-data logs tpl_c upload compile backup .cfg 2>/dev/null || true
+# Apache needs traversal as a different user from PHP-FPM. Recovery mounts this volume read-only.
+if [ "${1:-}" = httpd ]; then
+    chgrp apache /var/www/shared/upload
+    chmod 0750 /var/www/shared/upload
+fi
 # Backup files contain credentials and customer data, never group/public data.
 # Do not follow nested symlinks while tightening existing persistent archives.
 if [ -d /var/www/shared/backup ]; then

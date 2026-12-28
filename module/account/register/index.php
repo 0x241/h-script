@@ -11,6 +11,16 @@ try
 	{
 		View::checkFormSecurity('register_frm');
 
+		$limit = new \HScript\Http\ApiRateLimiter($db, 10);
+		if (!$limit->consume('registration', $_GS['client_ip'] ?? $_SERVER['REMOTE_ADDR'] ?? 'unknown')['allowed'])
+			View::setError('multi_reg', 'register_frm');
+		// Refuse an unconfigured confirmation link before creating a pending account.
+		if (!empty($_cfg['Account_RegConfirm']) && empty($_cfg['SMS_REG']))
+		{
+			useLib('confirm');
+			if (opConfirmUrl() === null)
+				View::showInfo('*Error');
+		}
 		View::setError($nuid = opRegisterPrepare($_IN), 'register_frm');
 		if ($nuid > 1)
 			if ($_cfg['Account_RegConfirm'])

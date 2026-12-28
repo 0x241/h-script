@@ -28,6 +28,7 @@
 {% set avatar_error = formErrorText(avatar_form_name, {
 	'avatar_empty': _t({"key": 'account.avatar.empty', "default": 'выберите изображение'}),
 	'avatar_large': _t({"key": 'account.avatar.large', "default": 'файл слишком большой; максимум 5 МБ'}),
+	'avatar_resolution': _t({"key": 'account.avatar.resolution', "default": 'слишком высокое разрешение изображения. Уменьшите ширину и высоту и попробуйте снова'}),
 	'avatar_invalid': _t({"key": 'account.avatar.invalid', "default": 'поддерживаются изображения JPEG, PNG и GIF'}),
 	'avatar_write': _t({"key": 'account.avatar.write', "default": 'не удалось сохранить изображение'})
 }, true) %}

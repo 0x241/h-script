@@ -2,47 +2,56 @@
 
 use HScript\Util\StringHelper;
 use HScript\Security\FailedLoginPolicy;
+use HScript\Security\LoginTotp;
+use HScript\Security\SafeUrl;
 
 use HScript\Template\View;
+
+if (!function_exists('loginReturnUrl'))
+{
+	function loginReturnUrl($url): string
+	{
+		return is_string($url) ? SafeUrl::returnPath($url) : '';
+	}
+}
+
+function loginDestination($url): string
+{
+	$route = loginReturnUrl($url);
+	// fullURL() already appends a slash to the application root.
+	return $route === '' ? moduleToLink('cabinet') : ltrim($route, '/');
+}
+
 /* 
 	Module: account/login
 */
 
-function opLoginPrepare($login, $pass)
+function opLoginPrepare($login, $pass, $gaCode = '')
 {
-	global $db, $_cfg;
+	global $db, $_cfg, $_GS;
 	if (StringHelper::sEmpty($login) or StringHelper::sEmpty($pass))
 		return 'login_empty';
 	$candidate = $db->fetch1Row($db->select('Users LEFT JOIN AddInfo ON auID=uID',
 		'uID, uLogin, uPass, aGA, aFailedLoginThreshold', 'uLogin=?', array($login)));
-	if (!empty($candidate['aGA']))
-	{
-		$a = $candidate;
-		require_once('module/account/ga/class.GoogleAuthenticator.php');
-		$ga = new GoogleAuthenticator();
-		if ($ga->checkCode($a['aGA'], $pass))
-			$usr = $a;
-		else
-			return 'GA_wrong';
-	}
-	else
-	{
-		$usr = $candidate;
-		if (!empty($usr['uID']) and verifyPasswordWithLegacyDigest($pass, $usr['uPass'], $_cfg['Const_Salt']))
-		{
-			if (!verifyPassword($pass, $usr['uPass']) or passwordHashNeedsRehash($usr['uPass']))
-				$db->update('Users', array('uPass' => hashPassword($pass)), '', 'uID=?d', array($usr['uID']));
-		}
-		else
-			$usr = array();
-	}
-	if ((empty($usr['uID'])) or ($usr['uLogin'] != $login))
-	{
-		if (!empty($candidate['uID']) && FailedLoginPolicy::effective($_cfg['Sec_BFC'], $candidate['aFailedLoginThreshold']) > 0)
-			$db->update('Users', array('uBFC=' => 'LEAST(uBFC+1,2147483647)'), '', 'uID=?d', array($candidate['uID']));
+	if (empty($candidate['uID']))
 		return 'login_not_found';
+
+	$uid = (int)$candidate['uID'];
+	$hasGa = !empty($candidate['aGA']);
+	$error = 'login_not_found';
+	if ((!$hasGa || LoginTotp::allowAttempt($db, $uid, $_GS['client_ip'], time()))
+		&& verifyPasswordWithLegacyDigest($pass, $candidate['uPass'], $_cfg['Const_Salt'])
+		&& $candidate['uLogin'] == $login)
+	{
+		if (!verifyPassword($pass, $candidate['uPass']) or passwordHashNeedsRehash($candidate['uPass']))
+			$db->update('Users', array('uPass' => hashPassword($pass)), '', 'uID=?d', array($uid));
+		if (!$hasGa || LoginTotp::verifyOnce($db, $uid, $candidate['aGA'], $gaCode, time()))
+			return $uid;
+		$error = 'GA_wrong';
 	}
-	return 0 + $usr['uID'];
+	if (FailedLoginPolicy::effective($_cfg['Sec_BFC'], $candidate['aFailedLoginThreshold']) > 0)
+		$db->update('Users', array('uBFC=' => 'LEAST(uBFC+1,2147483647)'), '', 'uID=?d', array($uid));
+	return $error;
 }
 
 function opLogin($uid, $url, $set_new_ip = false, $from_admin = false, $remember = false, $notify_admin_login = true)
@@ -90,7 +99,8 @@ function opLogin($uid, $url, $set_new_ip = false, $from_admin = false, $remember
 			if (FailedLoginPolicy::needsConfirmation($_cfg['Sec_BFC'], $usr['aFailedLoginThreshold'], (int)$usr['uBFC']))
 			{
 				useLib('confirm');
-				opConfirmPrepare($uid, 'BFLOGIN', array('url' => $url, 'remember' => $remember), 'account/login');
+				if (opConfirmPrepare($uid, 'BFLOGIN', array('url' => $url, 'remember' => $remember), 'account/login') === false)
+					return 'login_not_found';
 				View::showInfo('Saved', moduletolink('account/login') . '?brute_force');
 			}
 			$ip_security = isset($usr['aIPSec']) ? intval($usr['aIPSec']) : 0;
@@ -98,7 +108,8 @@ function opLogin($uid, $url, $set_new_ip = false, $from_admin = false, $remember
 				if (!compare_ip($usr['uLIP'], $_GS['client_ip'], max($_cfg['Sec_IP'], $ip_security)))
 				{
 					useLib('confirm');
-					opConfirmPrepare($uid, 'SECLOGIN', array('url' => $url, 'remember' => $remember), 'account/login');
+					if (opConfirmPrepare($uid, 'SECLOGIN', array('url' => $url, 'remember' => $remember), 'account/login') === false)
+						return 'login_not_found';
 					View::showInfo('Saved', moduletolink('account/login') . '?ip_changed');
 				}
 		}
@@ -137,7 +148,7 @@ function opLogin($uid, $url, $set_new_ip = false, $from_admin = false, $remember
 				opUserConsts($usr)
 			);
 	}
-	View::showInfo('LogIn', StringHelper::exValue(moduleToLink('cabinet'), $url));
+	View::showInfo('LogIn', loginDestination($url));
 }
 
 function opLoginOut($text)

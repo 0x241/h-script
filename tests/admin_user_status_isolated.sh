@@ -31,6 +31,8 @@ docker create --pull=never --name "$application" --network "$name" --network-ali
     --env INSTALL_ADMIN_PASSWORD=synthetic-status-admin --env INSTALL_ADMIN_SECRET_ANSWER=fixture --env INSTALL_ADMIN_PIN=123456 \
     --env TELEMETRY_ENDPOINT=http://127.0.0.1:9/api/v1/installations --env INSTALL_TELEMETRY_STATS=0 \
     -v "$root/src:/var/www/html/src:ro" -v "$root/lib:/var/www/html/lib:ro" \
+    -v "$root/module/auth.php:/var/www/html/module/auth.php:ro" \
+    -v "$root/module/captcha:/var/www/html/module/captcha:ro" \
     -v "$root/module/account:/var/www/html/module/account:ro" -v "$root/tpl:/var/www/html/tpl:ro" \
     -v "$root/lang:/var/www/html/lang:ro" -v "$root/tests:/var/www/html/tests:ro" "$1" -eu -c '
         php tests/admin_user_status.php
@@ -54,3 +56,12 @@ until docker exec "$application" curl -fsS --max-time 2 -H 'Host: fixture.invali
     sleep 1
 done
 docker exec "$application" php tests/admin_user_status_http.php
+# The status suite has finished. Only seed the throwaway fixture in this network.
+docker exec -e H_SCRIPT_SEO_TEST=1 "$application" sh -eu -c '
+    for pair in en,ru ru,en; do
+        for count in 0 17; do
+            php tests/fixtures/seo_positive_setup.php "$pair" "$count"
+            php tests/seo_positive_http.php http://127.0.0.1 fixture.invalid "$pair" "$count"
+        done
+    done
+'

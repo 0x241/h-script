@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 // php tests/locale_routing_http.php http://127.0.0.1 hs.local
 require __DIR__ . '/helpers/seo_http.php';
 $cases = [];
-$pages = ['', 'news/', 'contacts/', 'faq/', 'reviews/', 'intro/', 'rules/', 'about/'];
+$pages = ['', 'news/', 'contacts/', 'faq/', 'reviews/', 'intro/', 'rules/'];
 foreach (['ru', 'en'] as $locale) {
     foreach ($pages as $page) {
         $cases[$locale . '/' . $page] = ['/' . $locale . '/' . $page];

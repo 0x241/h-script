@@ -42,9 +42,53 @@ function opConfirmCodeMemo($code)
 	return substr(hash_hmac('sha256', $code, $key), 0, 32);
 }
 
+function opConfirmUrl(): ?string
+{
+	global $_cfg, $_GS;
+
+	$domain = getenv('APP_DOMAIN');
+	if (!is_string($domain) || !filter_var($domain, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+		|| str_ends_with($domain, '.'))
+		return null;
+	$domain = strtolower($domain);
+	if ($domain !== 'localhost' && !str_contains($domain, '.'))
+		return null;
+
+	// Apache can have a fixed SERVER_NAME even when the incoming Host differs.
+	$host = $_SERVER['HTTP_HOST'] ?? null;
+	if ($host !== null || PHP_SAPI !== 'cli' || isset($_SERVER['REQUEST_METHOD']))
+	{
+		if (!is_string($host) || !preg_match('/^([^:]+)(?::([1-9][0-9]{0,4}))?$/D', $host, $parts)
+			|| strtolower($parts[1]) !== $domain || (int)($parts[2] ?? 0) > 65535)
+			return null;
+	}
+
+	$local = in_array(strtolower((string)getenv('APP_ENV')), array('local', 'dev', 'development', 'test', 'testing'), true)
+		&& ($domain === 'localhost' || $domain === '127.0.0.1' || str_ends_with($domain, '.local'));
+	$https = !$local || !empty($_GS['https']) || (int)($_cfg['Sec_HTTPSMode'] ?? 0) === 1
+		|| getenv('APP_HTTPS') === '1';
+
+	// Only the configured local Docker mapping may add a non-standard port.
+	$localPort = getenv('APP_PORT') ?: '8080';
+	if (!$https && ($parts[2] ?? null) === $localPort)
+		$domain .= ':' . $localPort;
+
+	// Keep the router's relative path even if the site forces a scheme change.
+	$route = moduleToLink('confirm', false, !empty($_GS['https']) ? 1 : 2);
+	$root = trim($_GS['root_dir'] ?? '', '/');
+	$path = ($root === '' ? '' : $root . '/') . ltrim($route, '/');
+	if ($route === '' || str_starts_with($route, '//') || !preg_match('#^[a-zA-Z0-9_./~ -]+$#D', $path)
+		|| array_intersect(array('.', '..'), explode('/', $path)))
+		return null;
+	return ($https ? 'https://' : 'http://') . $domain . '/' . str_replace(' ', '%20', $path);
+}
+
 function opConfirmPrepare($uid, $oper, $params = array(), $module = '', $mail = '')
 {
 	global $_GS;
+	$url = opConfirmUrl();
+	if ($url === null)
+		return false;
 	$usr = opReadUser($uid);
 	if (!$usr['uID'])
 		return false;
@@ -58,7 +102,7 @@ function opConfirmPrepare($uid, $oper, $params = array(), $module = '', $mail = 
 	opAddHist('CONFIRM', $uid, $params, opConfirmCodeMemo($code)); // tag = 0
 	$sent = View::sendMailToUser(StringHelper::exValue($usr['uMail'], $mail),
 		'AskConfirm' . $oper,
-		opUserConsts($usr, array('code' => $code, 'url' => fullURL(moduleToLink('confirm')))),
+		opUserConsts($usr, array('code' => $code, 'url' => $url)),
 		$usr['uLang']
 	);
 	if ($sent)
@@ -69,6 +113,7 @@ function opConfirmPrepare($uid, $oper, $params = array(), $module = '', $mail = 
 function opConfirmPrepareSMS($uid, $oper, $params = array(), $module = '', $tel = '')
 {
 	global $_GS;
+	// SMS carries only the numeric code and does not use the email origin.
 	$usr = opReadUser($uid);
 	if (!$usr['uID'])
 		return false;
@@ -81,8 +126,6 @@ function opConfirmPrepareSMS($uid, $oper, $params = array(), $module = '', $tel 
 	$code = opConfirmGenerateCode(6);
 	opAddHist('CONFIRM', $uid, $params, opConfirmCodeMemo($code)); // tag = 0
 	useLib('sms');
-	$params['code'] = $code;
-	$params['url'] = fullURL(moduleToLink('confirm'));
 	$sent = smsPush($uid, StringHelper::exValue($usr['aTel'], $tel), "Code: $code", '', false, 2);
 	if ($sent)
 		$_SESSION['_confirm_code_mode'] = 'short';

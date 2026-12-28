@@ -30,7 +30,10 @@ final class PawSettlement
                 static function()use($db,$o,$binding,$batch,$state):IdempotencyResult {
                     if($state===3)throw new CallbackValidationException('paw_binding_missing');
                     CallbackContract::refreshCurrencyContext($o,$binding['profile']['intent']['scale']);
-                    $db->update('Opers',['oSum'=>$binding['amount']],'','oID=?d',[(int)$o['oID']]);
+                    $intent=$binding['profile']['intent'];
+                    $money=['oSum'=>$binding['amount'],'oComis'=>$binding['commission']??$intent['commission']];
+                    $updated=$db->update('Opers',$money,'','oID=?d',[(int)$o['oID']]);
+                    if($updated!==1 && $binding['amount']!==$intent['gross'])throw new FinancialOperationException('db_error');
                     // No receipt sum: ordinary completion would recalculate commission.
                     $receipt=['batch'=>$batch,'date'=>$binding['processed_at'],'acc'=>'PAW',
                         'paw_requested'=>$binding['profile']['intent']['gross'],'paw_received'=>$binding['amount'],'paw_status'=>$binding['status']];

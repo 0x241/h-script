@@ -19,7 +19,7 @@ if (($_cfg['Msg_Mode'] < 1) or (isset($_GET['new']) and ($_cfg['Msg_Mode'] < 2))
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['read_receipt']))
 {
-	if (!SessionCsrf::valid($_POST['session_csrf'] ?? null))
+	if (!SessionCsrf::validRequest($_POST['session_csrf'] ?? null))
 	{
 		http_response_code(403);
 		exit;
@@ -42,11 +42,11 @@ try
 	if (View::sendedForm('reply'))
 	{
 		View::checkFormSecurity();
-		$thread = array_values(array_filter(messageThreadByBox(_INN('ThreadBox')),
-			static fn($item) => intval($item['buID'] ?? 0) === _uid() || intval($item['muID'] ?? 0) === _uid()));
-		if (!$thread)
+		$thread_box_id = _INN('ThreadBox');
+		if (!messageBoxBelongsToUser($thread_box_id, _uid()))
 			View::setError('message_not_found');
-		if (!messageThreadBelongsToUser($thread, _uid()))
+		$thread = messageFilterThreadForUser(messageThreadByBox($thread_box_id), _uid());
+		if (!$thread)
 			View::setError('message_not_found');
 		$first = reset($thread);
 		$last = end($thread);
@@ -55,8 +55,7 @@ try
 			View::setError('user_not_found');
 		$params = array(
 			're' => intval($last['bID'] ?? 0),
-			'attn' => 0,
-			'group' => intval($first['mID'] ?? 0)
+			'attn' => 0
 		);
 		View::setError($new_message_id = messageSend(
 			_uid(), '', $recipient, $params,
@@ -76,8 +75,11 @@ try
 	{
 		View::checkFormSecurity();
 		
+		$re_box_id = _INN('Re');
+		if (($re_box_id > 0) and !messageBoxBelongsToUser($re_box_id, _uid()))
+			View::setError('message_not_found');
 		$params = array(
-			're' => _INN('Re'),
+			're' => $re_box_id,
 			'attn' => _IN('Attn'),
 			'group' => 0
 		);
@@ -98,8 +100,7 @@ if (!isset($_GET['new']))
 		"$table.*, Msg.*, Users.uID, Users.uLogin, Users.uMail, Users.uLevel, AddInfo.aName, AddInfo.aAvatar", "$id_field=?d and (buID=?d or muID=?d)", array($id, _uid(), _uid())));
 	if (!$el)
 		goToURL($out_link);
-	$thread = array_values(array_filter(messageThreadByBox($id),
-		static fn($item) => intval($item['buID'] ?? 0) === _uid() || intval($item['muID'] ?? 0) === _uid()));
+	$thread = messageFilterThreadForUser(messageThreadByBox($id), _uid());
 	View::stampArrayToStr($el, 'mTS, bRTS', 0);
 	View::stampTableToStr($thread, 'mTS, bRTS', 0);
 	View::setPage('list', $thread, 2);

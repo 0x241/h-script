@@ -2,6 +2,10 @@
 
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
+use HScript\Database\Connection;
+use HScript\Queue\JobQueue;
+use HScript\Template\View;
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 require dirname(__DIR__) . '/module/confirm/lib.php';
 
@@ -117,4 +121,142 @@ confirmationCodeAssert(
 	'Resending a confirmation no longer preserves its original delivery channel'
 );
 
+// Exercise the actual mail and SMS queues, keeping all writes in memory.
+chdir(dirname(__DIR__));
+require 'module/lib.php';
+require 'module/account/login/lib.php';
+require 'module/sms/lib.php';
+
+function useLib($module): void {}
+function _uid(): int { return 0; }
+function moduleToLink($module, $chpu = false, $https = 0): string
+{
+	confirmationCodeAssert($module === 'confirm', 'Unexpected redirect during login');
+	return 'confirm';
+}
+
+$db = new class extends Connection {
+	public array $user = [
+		'uID' => 7, 'uState' => 1, 'uLevel' => 1, 'uLogin' => 'fixture', 'aName' => 'Fixture',
+		'uMail' => 'fixture@example.test', 'aTel' => '12025550123', 'uLang' => 'en',
+		'uBFC' => 3, 'aFailedLoginThreshold' => null, 'uLIP' => '192.0.2.1',
+	];
+	public array $rows = [];
+	public int $checks = 0;
+
+	public function select($table, $fields = '*', $filter = '', $ph_values = null, $order = '', $limit = '', $group = '')
+	{
+		confirmationCodeAssert(str_starts_with($table, 'Users') && $ph_values === [7], 'Unexpected user lookup');
+		return $this->user;
+	}
+	public function fetch1Row($qr) { return $qr; }
+	public function count($table, $filter = '', $ph_values = null, $field = '')
+	{
+		$this->checks++;
+		return 0;
+	}
+	public function insert($table, $fields_and_values, $fields = '', $as_replace = false)
+	{
+		$this->rows[$table][] = $fields_and_values;
+		return count($this->rows[$table]);
+	}
+};
+$jobQueue = new JobQueue($db);
+$_cfg += ['Sys_NotifyMail' => 'notify@example.test', 'Sec_LockSite' => 0, 'Sec_IP' => 4,
+	'Sec_BFC' => 3, 'Telemetry_Domain' => 'installed.test'];
+$_GS['module'] = 'account/login';
+$_GS['client_ip'] = '192.0.2.2';
+$_GS['root_dir'] = 'app/';
+$_GS['https'] = false;
+$_SESSION = [];
+putenv('APP_ENV=production');
+putenv('APP_DOMAIN=Login.Example.test');
+$_SERVER = ['REQUEST_METHOD' => 'POST', 'SERVER_NAME' => 'login.example.test',
+	'HTTP_HOST' => 'unknown.test', 'HTTP_X_FORWARDED_HOST' => 'login.example.test'];
+
+foreach ([3, 0] as $threshold)
+{
+	$_cfg['Sec_BFC'] = $threshold;
+	confirmationCodeAssert(opLogin(7, 'cabinet') === 'login_not_found', 'Required login confirmation was skipped');
+}
+confirmationCodeAssert(opLogin(7, '', false, true) === 'access_denied', 'Guest impersonation allowed');
+foreach (['login.example.test:65536', 'login.example.test:0', 'login.example.test.other.test', 'login.example.test/'] as $host)
+{
+	$_SERVER['HTTP_HOST'] = $host;
+	confirmationCodeAssert(opConfirmPrepare(7, 'BFLOGIN') === false, 'Invalid Host accepted');
+}
+unset($_SERVER['HTTP_HOST']);
+confirmationCodeAssert(opConfirmPrepare(7, 'BFLOGIN') === false, 'Missing HTTP Host accepted');
+$_SERVER['HTTP_HOST'] = 'installed.test';
+foreach (['https://installed.test', 'installed.test/path', 'bad..test', 'user@installed.test'] as $invalid)
+{
+	putenv('APP_DOMAIN=' . $invalid);
+	confirmationCodeAssert(opConfirmPrepare(7, 'SECLOGIN') === false, 'Invalid APP_DOMAIN used or silently replaced');
+}
+putenv('APP_DOMAIN');
+unset($_cfg['Telemetry_Domain']);
+confirmationCodeAssert(opConfirmPrepare(7, 'BFLOGIN') === false, 'Request supplied the trusted domain');
+confirmationCodeAssert(!$db->checks && !$db->rows && !$_SESSION, 'Rejected confirmation changed history, queue or session');
+
+$_cfg['Telemetry_Domain'] = 'installed.test';
+confirmationCodeAssert(opConfirmUrl() === null, 'Telemetry cannot supply a trusted origin');
+putenv('APP_DOMAIN=Login.Example.test');
+unset($_SERVER['HTTP_HOST'], $_SERVER['REQUEST_METHOD']);
+confirmationCodeAssert(opConfirmUrl() === 'https://login.example.test/app/confirm', 'CLI lost the configured origin');
+$_GS['root_dir'] = '~shared/my site/';
+confirmationCodeAssert(opConfirmUrl() === 'https://login.example.test/~shared/my%20site/confirm', 'Shared hosting path changed');
+$_GS['root_dir'] = 'app/';
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_SERVER['HTTP_HOST'] = 'LOGIN.example.test:443';
+$_SERVER['HTTP_X_FORWARDED_HOST'] = $_GS['domain'] = 'other.test';
+$_GS['root_url'] = 'http://other.test/';
+// xSysStop terminates a rejected form with exit(0). Require both real guards to return.
+$formsChecked = false;
+register_shutdown_function(static function () use (&$formsChecked): void {
+	if (!$formsChecked) exit(1);
+});
+foreach (['ru' => 'BFLOGIN', 'en' => 'SECLOGIN'] as $lang => $operation)
+{
+	$db->user['uLang'] = $lang;
+	View::getFormCert('login_frm');
+	$_IN = $_POST = ['__Cert' => $cert = $_SESSION['_cert']['login_frm'][0]];
+	View::checkFormSecurity('login_frm');
+	confirmationCodeAssert(!View::chkFormCert($cert, 'login_frm'), 'Login certificate was reusable');
+	confirmationCodeAssert(opConfirmPrepare(7, $operation, ['url' => 'cabinet', 'remember' => true]), 'Mail was not queued');
+	$job = end($db->rows['Jobs']);
+	$mail = json_decode($job['jPayload'], true, 512, JSON_THROW_ON_ERROR);
+	$history = end($db->rows['Hist']);
+	$params = strToArray($history['hParams']);
+	confirmationCodeAssert($job['jType'] === 'email' && $_SESSION['_confirm_code_mode'] === 'long'
+		&& $mail['subject'] === View::translationReadBundledFile($lang)['mail.user.' . strtolower('AskConfirm' . $operation) . '.subject']
+		&& preg_match('~href="https://login\.example\.test/app/confirm\?code=([a-f0-9]{32})"~', $mail['message'], $match)
+		&& !str_contains($mail['message'], 'other.test'), 'Incorrect confirmation email in ' . $lang);
+	confirmationCodeAssert($history['hMemo'] === opConfirmCodeMemo($match[1]) && $params['oper'] === $operation
+		&& $params['channel'] === 'email' && $params['url'] === 'cabinet' && $params['remember'], 'Login history changed');
+}
+
+putenv('APP_ENV=local');
+putenv('APP_DOMAIN=hs.local');
+putenv('APP_PORT');
+putenv('APP_HTTPS');
+$_SERVER['HTTP_HOST'] = 'hs.local';
+$_GS['root_dir'] = '';
+confirmationCodeAssert(opConfirmUrl() === 'http://hs.local/confirm', 'Local HTTP origin changed');
+$_SERVER['HTTP_HOST'] = 'hs.local:8080';
+confirmationCodeAssert(opConfirmUrl() === 'http://hs.local:8080/confirm', 'Docker port lost');
+$_SERVER['HTTP_HOST'] = 'hs.local:9000';
+confirmationCodeAssert(opConfirmUrl() === 'http://hs.local/confirm', 'Unconfigured port copied from request');
+$_cfg['Sec_HTTPSMode'] = 1;
+confirmationCodeAssert(opConfirmUrl() === 'https://hs.local/confirm', 'Forced HTTPS ignored');
+putenv('APP_DOMAIN');
+confirmationCodeAssert((bool)opConfirmPrepareSMS(7, 'REG', [], 'account/register'), 'SMS was not queued');
+$job = end($db->rows['Jobs']);
+$sms = json_decode($job['jPayload'], true, 512, JSON_THROW_ON_ERROR);
+$history = end($db->rows['Hist']);
+confirmationCodeAssert($job['jType'] === 'sms' && $_SESSION['_confirm_code_mode'] === 'short'
+	&& preg_match('/^Code: ([0-9]{6})$/D', $sms['text'], $match)
+	&& $history['hMemo'] === opConfirmCodeMemo($match[1]) && strToArray($history['hParams'])['channel'] === 'sms',
+	'SMS format or stored confirmation changed');
+
+$formsChecked = true;
 echo "Confirmation code tests passed.\n";

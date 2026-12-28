@@ -23,4 +23,5 @@ foreach (array(
     if (UpdateStatusService::isReconciled(array_replace($ready, $drift))) throw new RuntimeException('Unfinished update displayed as ready');
 }
 if (!UpdateStatusService::isReconciled(array_replace($ready, array('latest_run' => null)))) throw new RuntimeException('Fresh install is not ready');
+require __DIR__ . '/configurator_password.php';
 echo "Configurator lifecycle tests passed.\n";

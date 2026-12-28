@@ -8,6 +8,7 @@ use HScript\Update\ConfiguratorCsrf;
 error_reporting(7);
 startSessionSafely();
 require_once __DIR__ . '/translations.php';
+require_once __DIR__ . '/password.php';
 CorrelationContext::setActorClass(!empty($_SESSION['cfg_logged']) ? 'administrator' : 'public');
 
 $_SESSION['cfg_lang'] = cfg_language();
@@ -26,6 +27,21 @@ catch (Throwable $exception)
 	echo cfg_t('configurator.index.configurator_access_is_denied_for_this_address');
 	exit;
 }
+
+$pass = cfgPasswordRead();
+if ($pass === null)
+{
+	unset($_SESSION['cfg_logged'], $_SESSION['_cfg_csrf']);
+	http_response_code(503);
+	header('Cache-Control: no-store');
+	header('Content-Type: text/plain; charset=UTF-8');
+	echo cfg_t('configurator.index.configurator_protection_is_temporarily_unavailable');
+	exit;
+}
+
+// Reject both pre-upgrade login flags and sessions created with a previous password.
+if (isset($_SESSION['cfg_logged']) && $_SESSION['cfg_logged'] !== hash('sha256', $pass))
+	unset($_SESSION['cfg_logged'], $_SESSION['_cfg_csrf']);
 
 if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST' && isset($_POST['cfg_preference']))
 {
@@ -81,10 +97,7 @@ if (empty($_SESSION['cfg_logged']))
 	if (!isset($_GET['login']))
 		goToURL($_cfg['cfg_link'] . '?login');
 
-$pass = is_readable('module/_config/pass') ? trim(file_get_contents('module/_config/pass')) : '';
-if (!$pass)
-	$_GET['pass'] = 1;
-elseif (!$_cfg['cfg_link'])
+if (!$_cfg['cfg_link'])
 	$_GET['setup'] = 1;
 foreach (ConfiguratorRouteRegistry::keys() as $m)
 	if (isset($_GET[$m]))

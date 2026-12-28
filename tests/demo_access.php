@@ -12,7 +12,7 @@ $runtimeConfig = (string)file_get_contents($root . '/docker/runtime/write-config
 $installer = (string)file_get_contents($root . '/docker/runtime/install-db.php');
 $compose = (string)file_get_contents($root . '/docker-compose.yml');
 $envExample = (string)file_get_contents($root . '/docker/env.example');
-$ci = (string)file_get_contents($root . '/.gitlab-ci.yml');
+$ci = (string)file_get_contents($root . '/.github/workflows/checks.yml');
 $english = (string)file_get_contents($root . '/lang/en.json');
 $russian = (string)file_get_contents($root . '/lang/ru.json');
 

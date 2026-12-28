@@ -1,0 +1,27 @@
+name: Stage gate
+
+on:
+  push:
+    branches: [stage]
+
+permissions: {}
+
+jobs:
+  gate:
+    name: Stage deployment gate
+    if: github.repository == '0x241/h-script' && github.ref == 'refs/heads/stage' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment:
+      name: stage
+      deployment: false
+    steps:
+      - name: Record stage approval
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          {
+            printf 'The stage environment approved commit `%s`.\n\n' "$GITHUB_SHA"
+            printf 'The external controller also requires all checks in checks.yml to pass for this commit before it deploys and records the deployment.\n'
+          } >> "$GITHUB_STEP_SUMMARY"

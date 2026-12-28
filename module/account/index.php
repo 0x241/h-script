@@ -236,28 +236,15 @@ try
 		if ($_GS['demo'] and ($_user['uLevel'] < 99) and (_uid() <= 3))
 			View::showInfo('*Denied');
 
-		if (!isset($_FILES['Avatar']) or ($_FILES['Avatar']['error'] != UPLOAD_ERR_OK))
-			View::setError('avatar_empty', 'avatar');
-		if ($_FILES['Avatar']['size'] > 5 * 1024 * 1024)
-			View::setError('avatar_large', 'avatar');
-
 		require_once('module/files/lib.php');
-		$avatar = imageLoad('Avatar');
-		if (!$avatar)
-			View::setError('avatar_invalid', 'avatar');
-		if ((imagesx($avatar) > 6000) or (imagesy($avatar) > 6000))
-			View::setError('avatar_large', 'avatar');
-
-		$resized = imageResize($avatar, 256, 256);
-		if (!is_dir(AVATAR_DIR) and !mkdir(AVATAR_DIR, 0775, true))
+		try {
+			[$avatar, $type] = imageReadUpload($_FILES['Avatar'] ?? null, true);
+			imageStore($avatar, $type, AVATAR_DIR, _uid());
+		} catch (InvalidArgumentException $e) {
+			View::setError('avatar_' . $e->getMessage(), 'avatar');
+		} catch (Throwable) {
 			View::setError('avatar_write', 'avatar');
-		$tmp_name = AVATAR_DIR . _uid() . '.tmp';
-		$file_name = AVATAR_DIR . _uid() . '.jpg';
-		if (!imagejpeg($resized, $tmp_name, 90) or !rename($tmp_name, $file_name))
-			View::setError('avatar_write', 'avatar');
-		chmod($file_name, 0644);
-		imagedestroy($resized);
-		imagedestroy($avatar);
+		}
 
 		$db->update('AddInfo', array('aAvatar' => time()), 'aAvatar', 'auID=?d', array(_uid()));
 		View::showFormInfo('Saved', 'avatar');

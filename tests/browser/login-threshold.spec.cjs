@@ -177,6 +177,31 @@ test('manual cron requires administrator, CSRF and demo authorization, and uses 
   expect((await page.request.post('/admin/cron', { form: data })).status()).toBe(403);
   await login(page, 'policy-owner');
   await page.goto('/admin/cron');
+  const enabled = page.locator('input[type="checkbox"][name="Enabled"]');
+  const original = await enabled.isChecked();
+  const command = page.locator('[data-cron-command]');
+  const example = await command.innerText();
+  expect(example).toContain('-X POST -H @/home/ACCOUNT/.hscript/cron.header');
+  expect(example).toContain('https://fixture.invalid/cron');
+  expect(example).not.toContain('$CRON_TOKEN');
+  for (const lang of ['ru', 'en', 'ru']) {
+    const language = page.locator('form:has(input[name="lang"][value="' + lang + '"]):has(input[name="session_csrf"])').first();
+    const response = await page.request.post(await language.getAttribute('action'), {
+      form: { ...await fields(language), url: page.url() }, maxRedirects: 0
+    });
+    expect(response.status()).toBe(302);
+    await page.goto('/admin/cron');
+    await expect(page.locator('html')).toHaveAttribute('lang', lang);
+    const label = lang === 'ru' ? 'Вызвать вручную' : 'Run manually';
+    await expect(page.locator('[data-cron-run]').getByRole('button', { name: label })).toBeVisible();
+    await expect(page.getByText('X-HScript-Cron-Token: YOUR_CRON_TOKEN', { exact: true })).toBeVisible();
+    await expect(page.locator('body')).toContainText(lang === 'ru' ? 'На обычном хостинге' : 'On shared hosting');
+    await expect(page.locator('body')).toContainText('APP_DATA_KEY');
+    await expect(page.locator('body')).not.toContainText('synthetic-isolated-cron-token-00000001');
+    await expect(page.locator('body')).not.toContainText('synthetic-login-key');
+    await expect(command).toHaveText(example);
+    await expect(enabled).toBeChecked({ checked: original });
+  }
   form = page.locator('[data-cron-run]');
   data = await fields(form);
   data[await form.locator('button').getAttribute('name')] = '1';

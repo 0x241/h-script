@@ -163,6 +163,22 @@ final class PaykassaVerification
         });
     }
 
+    /** Release the order lease while retaining the charged request and per-order cooldown. */
+    public static function release(Connection $db,array $claim): void
+    {
+        self::transaction($db,static function() use($db,$claim): void {
+            $statement=$db->link->prepare('SELECT ikResponse FROM IdempotencyKeys WHERE ikID=? AND ikNamespace=? FOR UPDATE');
+            $statement->execute([$claim['id'],self::ORDER]);
+            $raw=$statement->fetchColumn();
+            if ($raw===false || $raw==='') return;
+            try { $data=json_decode((string)$raw,true,16,JSON_THROW_ON_ERROR); }
+            catch(\Throwable) { return; }
+            if (!is_array($data) || ($data['claim'] ?? null)!==$claim['claim'] || ($data['inflight'] ?? null)!==true) return;
+            $data['inflight']=false;
+            self::save($db,$claim['id'],$data,time()+self::CACHE_TTL);
+        });
+    }
+
     private static function configuration(Connection $db,int $id): array
     {
         $operation=$db->fetch1Row($db->query('SELECT Opers.*,Currs.* FROM Opers JOIN Currs ON cID=ocID WHERE oID=?d FOR UPDATE',[$id]));

@@ -44,6 +44,20 @@ final class ProductionPreflight
 		foreach (array('json', 'hash', 'pdo', 'pdo_mysql') as $extension)
 			$this->add($checks, 'ext_' . $extension, 'PHP: ' . $extension, extension_loaded($extension), extension_loaded($extension) ? $this->t('configurator.preflight.available') : $this->t('configurator.preflight.extension_missing'), array('backup', 'update'));
 
+		// Upload capabilities are independent of database backup and recovery.
+		$images = array(
+			'fileinfo' => class_exists(\finfo::class),
+			'exif' => function_exists('exif_read_data'),
+			'gd' => function_exists('imagecreatefromjpeg') && function_exists('imagecreatefromgif')
+				&& function_exists('imagecreatefrompng') && function_exists('imagejpeg')
+				&& function_exists('imagegif') && function_exists('imagepng'),
+			'gd_webp' => function_exists('imagecreatefromwebp') && function_exists('imagewebp'),
+		);
+		foreach ($images as $name => $ready)
+			$this->add($checks, 'ext_' . $name, 'PHP: ' . $name, $ready,
+				$this->t($ready ? 'configurator.preflight.available' : 'configurator.preflight.extension_missing'),
+				array(), null, 'warning');
+
 		$config = $this->projectRoot . '/_config.php';
 		$this->add($checks, 'config_readable', '_config.php', is_file($config) && is_readable($config), $this->t('configurator.preflight.config_readable'), array('backup', 'update'), $config);
 		$mode = is_file($config) ? (fileperms($config) & 0777) : 0;

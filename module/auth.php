@@ -308,7 +308,7 @@ if ($_smode < 2) // user mode
 				if ($uid = $db->fetch1($db->select('Users', 'uID', 'uLSess=? and uLevel=1', array($sess))))
 				{
 					useLib('account/login');
-					opLogin($uid, fullURL('*'), false, false, $remember_session);
+					opLogin($uid, $_GS['uri'] === '' ? '/' : $_GS['uri'], false, false, $remember_session);
 				}
 				hsSetCookie('sess', '', time() - HS2_UNIX_DAY);
 			}
@@ -487,7 +487,7 @@ if ($_smode < 2) // user mode
 		$cabinet_pin_item = (string)($_POST['pin_item'] ?? '');
 		if (in_array($cabinet_pin_action, array('pin', 'unpin'), true))
 		{
-			if (!SessionCsrf::valid($_POST['session_csrf'] ?? null))
+			if (!SessionCsrf::validRequest($_POST['session_csrf'] ?? null))
 			{
 				http_response_code(403);
 				exit;

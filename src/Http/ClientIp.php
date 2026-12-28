@@ -17,7 +17,10 @@ final class ClientIp
 			return $remoteAddress;
 
 		$cloudflareAddress = self::validIp($server['HTTP_CF_CONNECTING_IP'] ?? null);
-		if ($cloudflareAddress !== null)
+		$cloudflareCidrs = trim((string)getenv('CLOUDFLARE_PROXY_CIDRS'));
+		// Only a directly connected, explicitly enrolled Cloudflare edge may
+		// assert this header. Empty lists must not inherit the loopback default.
+		if ($cloudflareAddress !== null && $cloudflareCidrs !== '' && self::isTrustedProxy($remoteAddress, $cloudflareCidrs))
 			return $cloudflareAddress;
 
 		$forwardedFor = isset($server['HTTP_X_FORWARDED_FOR']) && !is_array($server['HTTP_X_FORWARDED_FOR'])
@@ -27,8 +30,13 @@ final class ClientIp
 		foreach (explode(',', $forwardedFor) as $candidate)
 		{
 			$ip = self::validIp($candidate);
-			if ($ip !== null)
-				$chain[] = $ip;
+			if ($ip === null)
+			{
+				if ($forwardedFor !== '')
+					return $remoteAddress;
+				break;
+			}
+			$chain[] = $ip;
 		}
 		if ($chain)
 		{

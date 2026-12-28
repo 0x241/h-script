@@ -27,6 +27,20 @@ final class SafeUrl
 		return self::allowed($url, array('http', 'https'), true);
 	}
 
+	// Login accepts relative paths only. Interface forms can also post fullURL().
+	public static function returnPath(string $url, ?string $root = null): string
+	{
+		if ($root !== null && str_ends_with($root, '/') && str_starts_with($url, $root))
+			$url = substr($url, strlen($root));
+		if ($url === '*' || !self::allowed($url, [], true))
+			return '';
+		// fullURL receives the path without its leading slash.
+		$path = ltrim($url, '/');
+		if ($path !== '' && !self::allowed($path, [], true))
+			return '';
+		return $url;
+	}
+
 	private static function allowed(string $url, array $schemes, bool $relative): bool
 	{
 		if ($url === '' || strlen($url) > self::MAX_BYTES || $url !== trim($url)
@@ -37,15 +51,17 @@ final class SafeUrl
 		// that pass a string before HTML parsing.
 		$canonical = html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 		$decoded = $canonical;
-		for ($i = 0; $i < 3; $i++)
+		for ($i = 0; ; $i++)
 		{
 			if ($decoded === '' || strlen($decoded) > self::MAX_BYTES
 				|| preg_match('/[\x00-\x1f\x7f\\\\]/', $decoded)
-				|| str_starts_with($decoded, '//'))
+				|| str_starts_with(ltrim($decoded), '//'))
 				return false;
 			$next = rawurldecode($decoded);
 			if ($next === $decoded)
 				break;
+			if ($i >= 3)
+				return false;
 			$decoded = $next;
 		}
 		$originalParts = parse_url($canonical);

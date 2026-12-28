@@ -47,8 +47,10 @@ $trivy['Results'] = [['Vulnerabilities' => [['VulnerabilityID' => 'CVE-2099-1000
 supplyAssert($policy->evaluate($policy->normalize('trivy', 'image-arm64', $trivy, 0))['blocked'] === 1, 'Unfixed critical finding was ignored');
 
 $root = dirname(__DIR__);
-$ci = file_get_contents($root . '/.gitlab-ci.yml');
-foreach (['validate:composer-audit:', 'validate:npm-audit:', 'scan:source:', 'release:evidence:', 'sh ci/supply-chain/evidence.sh publication', 'expire_in: never'] as $required)
+$ci = '';
+foreach (['workflows/checks.yml', 'workflows/release.yml', 'ci/check.sh', 'ci/publish.sh', 'ci/stage.py'] as $file)
+    $ci .= file_get_contents($root . '/.github/' . $file);
+foreach (['composer|npm)', 'ci/supply-chain/audit.sh', 'scan-files.sh source', 'trivy image', 'needs: [policies, build, integration]', 'cosign verify-blob', 'release-evidence.tar.gz', 'gh release create', 'Artifact digest mismatch'] as $required)
     supplyAssert(str_contains($ci, $required), 'Missing CI gate: ' . $required);
 supplyAssert(!str_contains($ci, '--ignore-unfixed'), 'CI silently ignores unpatched issues');
 $dockerfile = file_get_contents($root . '/Dockerfile');

@@ -1,7 +1,7 @@
 const { defineConfig } = require('@playwright/test');
 module.exports = defineConfig({
   testDir: '.',
-  testMatch: 'release.spec.cjs',
+  testMatch: ['release.spec.cjs', 'image-security.spec.cjs'],
   outputDir: '/tmp/hscript-browser-results',
   reporter: 'line',
   workers: 1,

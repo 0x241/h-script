@@ -1,15 +1,11 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-gate=$(awk '/^test:staging-reconciliation:/ {capture=1; next} capture && /^[^[:space:]]/ {exit} capture {print}' "$root/.gitlab-ci.yml")
-printf '%s\n' "$gate" | grep -q '^  stage: verify-staging$'
-printf '%s\n' "$gate" | grep -q '^  when: manual$'
-printf '%s\n' "$gate" | grep -q '^  allow_failure: false$'
-printf '%s\n' "$gate" | grep -q '^  manual_confirmation: '
-printf '%s\n' "$gate" | grep -q 'job: deploy:staging'
-printf '%s\n' "$gate" | grep -q 'sh ci/reconcile-staging.sh'
-promotion=$(awk '/^release:promote-public:/ {capture=1; next} capture && /^[^[:space:]]/ {exit} capture {print}' "$root/.gitlab-ci.yml")
-printf '%s\n' "$promotion" | grep -q 'job: test:staging-reconciliation'
+grep -q 'H-Script acceptance' "$root/.github/workflows/checks.yml"
+grep -q 'workflow_dispatch' "$root/.github/ci/stage.py"
+grep -q 'Artifact digest mismatch' "$root/.github/ci/stage.py"
+grep -q 'php bin/update.php reconcile' "$root/ci/reconcile-staging.sh"
+grep -q 'environment: release' "$root/.github/workflows/release.yml"
 temporary=$(mktemp -d)
 trap 'rm -rf -- "$temporary"' EXIT HUP INT TERM
 ln -s "$root/tests/fixtures/mock-staging-docker.sh" "$temporary/docker"

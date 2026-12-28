@@ -65,6 +65,10 @@ try
 		'release' => array('application_version' => '1.0.5', 'schema_version' => '1.0.2', 'released_at' => '2026-09-14T00:00:00Z', 'summary' => 'Synthetic fixture', 'changes' => array('Fixture')),
 		'files' => array('managed' => array()), 'artifact' => array('name' => 'fixture', 'sha256' => str_repeat('a', 64), 'sigstore_url' => '')));
 	$preflight = new ProductionPreflight($root, true, true);
+	$capabilities = array_column($preflight->inspect()['checks'], null, 'id');
+	foreach (['ext_fileinfo', 'ext_exif', 'ext_gd', 'ext_gd_webp'] as $id)
+		if (($capabilities[$id]['passed'] ?? false) !== true || $capabilities[$id]['blocks'] !== [])
+			throw new RuntimeException('Unexpected upload capability in the application image: ' . $id);
 	$assertReady = fn() => $preflight->assertRelease($manifest, $db, $config, 'fixture.invalid');
 	productionIntegrationReject($assertReady, 'Missing DR reports accepted');
 	$backupSettings = BackupSettings::fromEnvironment($root);

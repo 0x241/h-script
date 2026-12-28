@@ -2,7 +2,7 @@
     "format": 2,
     "application": {
         "minimum": "1.0.0",
-        "maximum": "1.0.10"
+        "maximum": "1.0.11"
     },
     "schema": {
         "minimum": "1.0.0",

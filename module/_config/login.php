@@ -18,12 +18,7 @@ if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST' && isse
 	goToURL($_cfg['cfg_link']);
 }
 
-if (!$pass)
-{
-	$_SESSION['cfg_logged'] = 1;
-	goToURL($_cfg['cfg_link']);
-}
-if (isset_IN('bLogin'))
+if (strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST' && isset_IN('bLogin'))
 {
 	try { ConfiguratorCsrf::consume($_POST['csrf'] ?? ''); }
 	catch (Throwable)
@@ -34,10 +29,10 @@ if (isset_IN('bLogin'))
 	}
 	if (cfgPasswordVerify(_IN('pass'), $pass, $_GS['domain']))
 	{
-		if (cfgPasswordNeedsRehash($pass))
-			file_put_contents('module/_config/pass', cfgPasswordHash(_IN('pass')), LOCK_EX);
+		if (cfgPasswordNeedsRehash($pass) && !cfgPasswordReplace($pass, _IN('pass')))
+			$cfgSecurity->audit('password_rehash', 'failed', $cfgClientIp, array('reason' => 'write'));
 		startSessionSafely(true);
-		$_SESSION['cfg_logged'] = 1;
+		$_SESSION['cfg_logged'] = hash('sha256', $pass);
 		$cfgSecurity->audit('login', 'success', $cfgClientIp);
 		goToURL($_cfg['cfg_link']);
 	}

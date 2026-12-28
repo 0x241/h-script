@@ -59,7 +59,7 @@ $pin_action = $_GS['module'] === 'admin' && ($_SERVER['REQUEST_METHOD'] ?? '') =
 	? (string)($_POST['pin_action'] ?? '') : '';
 $pin_module = (string)($_POST['pin_item'] ?? '');
 
-if (in_array($pin_action, array('pin', 'unpin'), true) && !SessionCsrf::valid($_POST['session_csrf'] ?? null))
+if (in_array($pin_action, array('pin', 'unpin'), true) && !SessionCsrf::validRequest($_POST['session_csrf'] ?? null))
 {
 	http_response_code(403);
 	exit;

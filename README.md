@@ -1,6 +1,6 @@
 # H-Script
 
-H-Script 1.0.10 is a PHP CMS for financial projects. It includes user accounts,
+H-Script 1.0.11 is a PHP CMS for financial projects. It includes user accounts,
 deposits, payment gateways, a referral system, administration tools, installation
 telemetry, and a versioned REST API.
 
@@ -22,11 +22,27 @@ telemetry, and a versioned REST API.
 | VPS without Docker | Nginx/Apache, PHP-FPM, MySQL, and a release archive | Deploy a release or use Git and Composer |
 | Shared hosting | Production release archive with `vendor/` and compiled CSS | Back up runtime data and upload the new release |
 
-For most installations, use the published image. It is reproducible and already
-contains Composer dependencies and compiled CSS. Pin an exact version such as
-`1.0.10`; do not use a floating `latest` tag in production. This source tree targets
-`1.0.10`; the image examples below require that release to have been published.
-Until then, use an existing published tag or build this source for staging.
+**This source tree targets H-Script 1.0.11.** Use the image tags and
+shared-hosting archive below only after the [GitHub release](https://github.com/0x241/h-script/releases)
+has been published and verified. Until then, keep production
+on a verified published version. For isolated testing from source, clear
+`APP_IMAGE_REF` and use `APP_IMAGE=h-script`, `APP_IMAGE_TAG=local` and
+`APP_PULL_POLICY=build`. Do not use a floating `latest` tag.
+
+Verify the image or archive signature before upgrading.
+For Docker, replace any pinned `APP_IMAGE_REF` with the verified digest or
+clear it and use the exact tag with `APP_PULL_POLICY=always`. For shared
+hosting, check the target version before using `prepare --github` or supply
+the verified archive with `prepare --package=/path/h-script-1.0.11-shared-hosting.tar.gz`.
+
+From v1.0.10 on schema `1.0.16`, this is a code-only update. Keep
+`APP_AUTO_INSTALL=0` and `ALLOW_EMPTY_CONFIGURATOR_PASSWORD=0` in production.
+Check update status first and resume any unfinished run. Refresh and test
+your backup manually because code-only updates skip the SQL backup. If the
+installed schema is older, review the required migrations separately.
+Before switching versions, check [proxy settings](#docker-with-a-published-image)
+and [upload rules](#upload-rules). After switching, complete
+the Configurator health check and verify the recorded version.
 
 ## Docker with a published image
 
@@ -54,16 +70,21 @@ Select the published image in `.env`:
 
 ```env
 APP_IMAGE=docker.io/0x241/h-script
-APP_IMAGE_TAG=1.0.10
+APP_IMAGE_TAG=1.0.11
 APP_PULL_POLICY=always
 
 APP_ENV=production
 APP_DEBUG=0
 APP_DOMAIN=example.com
 APP_SYS_ID=change-me-stable-secret
+# Fill both with independently generated secrets before starting.
+APP_DATA_KEY=
+CRON_TOKEN=
 APP_SYS_MAIL=admin@example.com
 APP_BIND_IP=127.0.0.1
 APP_EXTERNAL_NETWORK=external-proxy-network
+# With a TLS proxy, replace the loopback default as described below.
+TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128
 
 DB_PASSWORD=change-me-db-password
 MYSQL_ROOT_PASSWORD=change-me-root-password
@@ -73,7 +94,23 @@ TURNSTILE_SITE_KEY=change-me-site-key
 TURNSTILE_SECRET_KEY=change-me-secret-key
 ```
 
-The release workflow publishes the same digest as `ghcr.io/0x241/h-script:1.0.10`.
+**Before starting or upgrading behind a TLS proxy**, preserve the public
+`Host` header (including any nonstandard port). Overwrite incoming forwarded
+headers at the proxy and set `X-Forwarded-Proto` to the original scheme.
+Set `TRUSTED_PROXY_CIDRS` to the immediate proxy addresses seen by PHP,
+using an exact `/32` or `/128` for each. The loopback default works only
+for a loopback peer. Avoid trusting a shared Docker subnet. Recreate the
+application container after changing its environment. Verify HTTPS detection
+in the Configurator and test a sign-in and a form save. If the public site
+is HTTPS but PHP detects HTTP, same-site POST requests can return 403.
+
+Replace all placeholders before starting. For new installations generate
+`APP_DATA_KEY` and `CRON_TOKEN` independently, for example with two separate
+runs of `openssl rand -hex 32`. Save both in the host's private `.env` (mode
+`0600`). The [key and cron guide](#keys-and-cron-on-shared-hosting) explains
+what each value protects and how to preserve it during updates.
+
+The release workflow publishes the same digest as `ghcr.io/0x241/h-script:1.0.11`.
 Both public packages should allow end users to pull without `docker login`. A private GHCR
 package requires a token with `read:packages` permission.
 
@@ -237,7 +274,8 @@ stage. Node.js and `node_modules` are not included in the runtime image.
 Requirements:
 
 - Linux with Nginx or Apache and PHP-FPM 8.4
-- PHP extensions: `curl`, `dom`, `gd`, `mbstring`, `pdo_mysql`, `simplexml`,
+- PHP extensions: `curl`, `dom`, `exif`, `fileinfo`, `gd` (JPEG, PNG, GIF and WebP),
+  `mbstring`, `pdo_mysql`, `simplexml`,
   `sodium`, and `opcache`; the `redis` extension is optional
 - MySQL 8.4 or a compatible MariaDB release
 - Composer 2
@@ -266,13 +304,34 @@ backup/
 .cfg/
 ```
 
-The first installation also needs permission to create `_config.php` and
-`module/_config/pass`. After installation, restrict those files to `0640`.
+The first installation also needs permission to create `_config.php`.
+[Prepare the configurator password](#prepare-the-configurator-password)
+before opening the site. Restrict both files to the PHP account (`0600`, or
+`0640` with a dedicated group if PHP needs group read access).
 Do not grant `0777` to the entire project.
+
+### Upload rules
 
 For Apache, enable `mod_rewrite`, `mod_headers`, and `AllowOverride FileInfo
 Options`. The project `.htaccess` blocks private directories and script execution
-inside `upload/`.
+inside `upload/`. On shared hosting the updater preserves the upload directory.
+Back up local rules and install both the root `.htaccess` and the new
+`upload/.htaccess` from the release. Preserve local environment settings
+and all user files. Only images in `upload/news/` and `upload/avatar/` are
+served. Move any custom public assets elsewhere before upgrading. Give the
+web server traversal access to the upload directories and read access to images.
+Behind a TLS proxy, configure the trusted peer and forwarded protocol as in
+the [Docker setup](#docker-with-a-published-image) before testing login.
+
+Avatars accept JPEG, PNG and GIF up to 5 MiB. News and FAQ also accept WebP
+and allow up to 10 MiB. Names may contain spaces, punctuation and dots.
+The final extension must match the decoded image. Do not include paths,
+control characters or spaces immediately before the extension. Files are
+stored under server-generated names. Images are limited to
+6000 pixels per side and 12.5 megapixels, subject to available memory. Uploads
+are re-encoded without source metadata as static images. Enable PHP EXIF to
+apply JPEG camera orientation before metadata removal. Avatar URLs stay the
+same. Set `upload_max_filesize` and `post_max_size` to allow multipart overhead.
 
 For Nginx, configure the front controller and reproduce the access restrictions:
 
@@ -286,7 +345,18 @@ location ~* ^/(?:\.git|\.agents|\.codex|\.cfg|backup|compile|docker|lib|logs|mod
     deny all;
 }
 
-location ~ ^/upload/.*\.(?:php|phtml|php[0-9]?|phps|cgi|pl|fcgi)$ {
+location ~* ^/upload/(?:news|avatar)/[a-z0-9_-]+\.(?:jpe?g|png|gif|webp)$ {
+    types {
+        image/jpeg jpg jpeg;
+        image/png png;
+        image/gif gif;
+        image/webp webp;
+    }
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    try_files $uri =404;
+}
+location ~* ^/upload(?:/|$) {
     deny all;
 }
 
@@ -301,12 +371,45 @@ location ~ \.php$ {
 }
 ```
 
-Open `https://example.com/_cfg`, configure the database, and run the initial
-installation. Add a scheduler call every minute:
+### Prepare the configurator password
 
-```cron
-* * * * * curl -fsS --max-time 50 -X POST -H "X-HScript-Cron-Token: $CRON_TOKEN" https://example.com/cron >/dev/null
+For a new installation without Docker, run these commands in Bash from the
+extracted site directory. Use a unique password up to 72 bytes. Save it in
+your password manager. The command reads it from standard input, writes only
+the hash to `module/_config/pass` and refuses to overwrite an existing file.
+
+```bash
+read -r -s -p 'Configurator password: ' cfg_password
+printf '\n'
+printf '%s\n' "$cfg_password" | php module/_config/prepare-password.php
+unset cfg_password
 ```
+
+If the host has no shell, run this step on a trusted machine with PHP 8.4
+and upload just the generated file via a secure channel. The file must be
+readable by PHP and inaccessible over HTTP. A missing or invalid file makes
+the configurator return HTTP 503. For an upgrade, preserve the existing
+file. Docker provisions it from `CONFIGURATOR_PASSWORD` or
+`CONFIGURATOR_PASSWORD_FILE`. An existing configurator session must sign
+in again after updating.
+
+On a non-Docker host, if the password file is empty or damaged, first
+restrict access to the site and save the file outside the document root.
+Restore a known good copy, or move the unusable file aside before running
+the preparation command. Check the permissions and sign in before reopening
+access.
+
+Set `APP_DOMAIN` in the site's PHP environment before enabling confirmations.
+Use the canonical hostname only, such as `example.com`. Forward that Host
+from a trusted reverse proxy and reject other hostnames at the edge.
+Production confirmation links use HTTPS. A missing domain or mismatched
+Host prevents email confirmations. Include this setting when upgrading a
+shared installation.
+
+Open `https://example.com/_cfg`, configure the database, and run the initial
+installation. Use the [key and cron guide](#keys-and-cron-on-shared-hosting)
+below. For PHP-FPM, configure the variables for the site's pool. In a user
+crontab prepend `* * * * * ` to the command shown in step 3.
 
 If Redis is unavailable, set `REDIS_ENABLED=0`; the application continues
 without cache. Otherwise configure `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`,
@@ -327,14 +430,15 @@ A normal GitHub source ZIP is not sufficient on hosting without SSH and Composer
 because `vendor/` is not committed.
 
 Download `h-script-<version>-shared-hosting.tar.gz` and `SHA256SUMS` from the
-release pipeline artifacts. Maintainers can build the same compiled package
+published GitHub release. Verify the archive checksum and Sigstore bundle.
+Maintainers can build the same compiled package
 locally with Docker. The `shared-release` target emits only the archive and
 checksum:
 
 ```bash
 docker buildx build \
   --target shared-release \
-  --build-arg APP_VERSION=1.0.10 \
+  --build-arg APP_VERSION=1.0.11 \
   --output type=local,dest=dist \
   .
 (cd dist && sha256sum -c SHA256SUMS)
@@ -345,24 +449,139 @@ Installation procedure:
 1. Create a dedicated MySQL database and user.
 2. Extract the release into the site root.
 3. Grant write access only to the runtime directories listed above.
-4. Confirm that `.htaccess` is active and private files return HTTP 403.
-5. Open `/_cfg`, save the database connection, and run initial installation.
-6. Restrict configuration files to `0640`.
-7. Set a random `CRON_TOKEN` of at least 32 characters in the PHP environment and hosting scheduler. Configure the scheduler to POST to `/cron` with the `X-HScript-Cron-Token` header every minute.
-8. Open **Admin > Settings > Scheduler**, enable the scheduler,
-   save it, and use the manual trigger once. The manual button submits an
-   administrator form with CSRF protection; it does not expose `CRON_TOKEN`.
-9. Confirm that at least one module timestamp changes in scheduler statistics.
-10. Test registration, login, mail delivery, and Turnstile over HTTPS.
+4. Apply the [upload rules](#upload-rules). Confirm that `.htaccess` is active and private files return HTTP 403.
+5. [Prepare the password and set `APP_DOMAIN`](#prepare-the-configurator-password).
+6. Sign in at `/_cfg`, save the database connection, install and restrict file permissions.
+7. [Configure the encryption key and cron token](#keys-and-cron-on-shared-hosting)
+   before saving provider credentials. Enable the scheduler and check its statistics.
+8. Test registration, login, mail delivery, and Turnstile over HTTPS.
 
 Before an upgrade, back up MySQL, `upload/`, `_config.php`, and
-`module/_config/pass`. Prefer the authenticated Configurator update page and an
+`module/_config/pass`. Preserve your private key files and PHP environment
+settings separately. Prefer the authenticated Configurator update page and an
 official shared-hosting release archive: it verifies the archive, preserves
 declared runtime paths, creates a verified backup before database changes, and
 leaves a stopped run resumable. Never delete runtime data or use auto-install as
 an updater. For CLI diagnosis use `php bin/update.php status`; test SQL recovery
 against a separate empty database with `php bin/backup.php restore` before any
 live restore.
+
+### Keys and cron on shared hosting
+
+**Use two independent random values.** You create both. There is no default
+cron token to look up in the admin panel.
+
+| Value | Where to put it | What it does |
+| --- | --- | --- |
+| `APP_DATA_KEY` | Save the key in a private file. Set `APP_DATA_KEY_FILE` to its absolute path in web PHP. | Encrypts saved integration credentials. Keep the original key across updates and restores. |
+| `CRON_TOKEN` | Set the raw token in web PHP. Put the same token in the scheduler's private HTTP header file. | Authorizes `POST /cron`. It must be at least 32 characters. |
+
+**Existing installation?** Back up the current key separately from the database
+and reuse it. Replacing it can make stored secrets unreadable. A missing cron
+token can be replaced on both sides without changing the encryption key.
+
+#### 1. Create the files
+
+Choose a private directory outside **all** web roots, for example
+`/home/ACCOUNT/.hscript` next to `public_html`. Replace `ACCOUNT` with your
+account name and use the absolute paths shown by your host. The examples assume
+PHP and cron run as the account owner. Use permissions `0700` on the directory
+and `0600` on both files. Ask the host for private access if the users differ.
+
+**Hosting panel, no SSH.** In a password manager generate two separate random
+64-character hexadecimal strings. Save the first alone in `hscript.key`.
+Create `cron.header` with a single line, replacing `YOUR_CRON_TOKEN` with the
+second string. Use plain text without quotes or a byte order mark.
+
+```text
+X-HScript-Cron-Token: YOUR_CRON_TOKEN
+```
+
+**Alternatively, with SSH.** For a fresh installation only, run this once.
+It stops if the directory already exists and does not print either secret.
+
+```sh
+(
+  set -euC
+  umask 077
+  dir="$HOME/.hscript"
+  mkdir -m 700 "$dir"
+  openssl rand -base64 32 > "$dir/hscript.key"
+  token=$(openssl rand -hex 32)
+  printf 'X-HScript-Cron-Token: %s\n' "$token" > "$dir/cron.header"
+  unset token
+  chmod 600 "$dir/hscript.key" "$dir/cron.header"
+)
+```
+
+#### 2. Configure web PHP
+
+In the host's private PHP environment settings, set `APP_DATA_KEY_FILE` to
+`/home/ACCOUNT/.hscript/hscript.key` and `CRON_TOKEN` to just the value after
+the space in `cron.header`. Do not include the header name, quotes or a newline.
+Apply the settings to the site's PHP process. A shell export or a copied Docker
+`.env` does not configure a shared installation.
+
+If the host supports Apache `mod_env` and passes `SetEnv` to PHP, the directives
+are shown below. Prefer private server configuration. The path directive can
+also go in the site's `.htaccess` beside `rw.php`. Only put the token there if
+the host protects that file from downloads and other accounts. Never commit it
+or keep editor copies in the site. Recheck local directives after updates.
+
+```apache
+SetEnv APP_DOMAIN "example.com"
+SetEnv APP_DATA_KEY_FILE "/home/ACCOUNT/.hscript/hscript.key"
+SetEnv CRON_TOKEN "YOUR_CRON_TOKEN"
+```
+
+Use one configuration method per value. If PHP cannot read private files,
+a protected `APP_DATA_KEY` environment value can replace `APP_DATA_KEY_FILE`.
+The HTTP endpoint reads `CRON_TOKEN` directly. It does not read `CRON_TOKEN_FILE`.
+The scheduler runs separately and cannot rely on inheriting Apache variables.
+
+#### 3. Schedule and verify
+
+Set the hosting panel to **every minute** (`* * * * *`). Paste only the command
+in the command field. Replace the example path and URL with your own. Use the
+final HTTPS URL, including the installation subdirectory if applicable. With
+curl 7.55.0 or later, `-H @file` reads the header without exposing the token
+in the command. Use the full path to curl if required by the host.
+
+```sh
+curl -q --proto '=https' -fsS --max-time 50 -X POST -H @/home/ACCOUNT/.hscript/cron.header -o /dev/null 'https://example.invalid/cron'
+```
+
+In **Admin > Settings > Scheduler**, enable the scheduler and save. Record
+a module's last run, wait for its next scheduled interval and refresh without
+clicking **Run manually**. A successful manual run only tests the admin path.
+An empty HTTP response is normal. HTTP success alone does not prove that the
+jobs finished.
+
+| Symptom | What to check |
+| --- | --- |
+| Asked to configure `APP_DATA_KEY` | Check the absolute path, PHP file permissions, `open_basedir` and PHP OpenSSL. Restore the original key if encrypted settings already exist. |
+| HTTP 403 | Check POST, the exact header and raw token on the PHP side. Verify that the host forwards the header. |
+| Redirect or 404 | Use the final HTTPS host and correct path. Check rewrite rules. Do not follow redirects with this header or disable TLS verification. |
+| HTTP 500 after `SetEnv` | Undo only the new directives and ask the provider to set the variables for PHP. |
+| Last run stays unchanged | Check the enable switch, module interval, hosting cron log, curl path and version, and header file ownership. |
+
+Keep secrets out of URLs, support messages, verbose traces and public files.
+Rotate a disclosed cron token in PHP and the header file together.
+
+#### Other credentials
+
+- Create a dedicated MySQL user in the host panel. Enter its credentials in
+  `/_cfg`. The configurator writes the installation ID into `_config.php`.
+  Preserve this file and `module/_config/pass`. Set different passwords for
+  the configurator and the administrator account.
+- Obtain Turnstile keys from Cloudflare for the site domain. Only the site
+  key is public. Enter SMTP credentials from your mail host and payment/API
+  credentials from each provider in their respective settings after configuring
+  the data key. Keep provider credentials separate from both local secrets.
+- Docker Compose passes `CRON_TOKEN` to the app and its cron service. Configure
+  `APP_DATA_KEY` separately in protected host settings. Do not add a second
+  scheduled call. For deployment via CI, provision runtime secrets on the
+  target host, outside the image and build logs.
 
 ## Docker environment variables
 
@@ -374,10 +593,10 @@ The complete reference is `docker/env.example`.
 | --- | --- |
 | `APP_ENV`, `APP_DEBUG` | Environment and diagnostic output; use `production` and `0` in production. |
 | `APP_IMAGE` | Local image name, Docker Hub repository, or GHCR package. |
-| `APP_IMAGE_TAG` | Exact release tag, for example `1.0.10`. |
+| `APP_IMAGE_TAG` | Exact release tag, for example `1.0.11`. |
 | `APP_IMAGE_REF` | Optional `repository@sha256:...`; overrides the image/tag pair. Staging always sets it. |
 | `APP_PULL_POLICY` | `build` for source builds or `always` for registry images. |
-| `APP_DOMAIN` | Public domain without a scheme; keep it stable after installation. |
+| `APP_DOMAIN` | Public hostname without scheme, path or port. Required for confirmation links. |
 | `APP_SYS_ID` | Stable system secret/identifier; keep it stable after installation. |
 | `APP_SYS_MAIL` | Default installation email; used for the main administrator, sender and system-notification fallbacks unless their dedicated overrides are set. |
 | `APP_CFG_LINK` | Configurator path; defaults to `_cfg`. |
@@ -386,7 +605,8 @@ The complete reference is `docker/env.example`.
 | `APP_PORT` | Host port mapped to container port 80. |
 | `APP_EXTERNAL_NETWORK` | Existing external reverse-proxy network. |
 | `APP_NETWORK_ALIAS` | Application alias on the external proxy network. |
-| `TRUSTED_PROXY_CIDRS` | Exact trusted reverse-proxy CIDRs allowed to supply forwarded headers; defaults to loopback only. |
+| `TRUSTED_PROXY_CIDRS` | Exact reverse-proxy CIDRs allowed to supply forwarded headers. Defaults to loopback only. Strip untrusted incoming headers at the edge. |
+| `CLOUDFLARE_PROXY_CIDRS` | Leave empty unless Cloudflare connects directly. Only addresses in both proxy lists can supply `CF-Connecting-IP`. Keep the edge ranges current. For an intermediate proxy, strip this header and use a sanitized `X-Forwarded-For` chain. |
 | `OBSERVABILITY_LOG_PATH`, `OBSERVABILITY_METRICS_PATH` | Absolute operator-only NDJSON paths consumed by the external logs/metrics collector. |
 | `NDJSON_ROTATED_FILES`, `NDJSON_RETENTION_DAYS`, `CSP_LOG_MAX_BYTES` | Rotation count (1–100, default 7), required observation days (1–90, default 7), and CSP per-file byte bound (default 20 MiB). |
 | `OBSERVABILITY_LOG_MAX_BYTES`, `OBSERVABILITY_METRICS_MAX_BYTES` | Per-file bounds; active file plus `NDJSON_ROTATED_FILES` private generations (default 7). |
@@ -408,14 +628,14 @@ The complete reference is `docker/env.example`.
 Docker database credentials are read directly from environment variables or
 mounted secret files and are not persisted in `_config.php`.
 
-For staging, create an environment-scoped GitLab variable named `APP_BIND_IP`
+For staging, set the host environment variable `APP_BIND_IP`
 with the server's Tailscale IPv4 (normally in `100.64.0.0/10`). Compose then
 publishes `${APP_PORT}` only on that address. Keep the `127.0.0.1` default when
 the port should be reachable only from the host; the external proxy network can
 still reach the `app` service directly on container port 80.
 
 When a separate Nginx/Authelia gateway reaches H-Script over Tailscale, also
-create the environment-scoped GitLab variable `TRUSTED_PROXY_CIDRS` with the
+set the host environment variable `TRUSTED_PROXY_CIDRS` with the
 gateway's exact Tailscale address and `/32` suffix. It is not a secret and does
 not need masking, but it should be protected with the deployment environment.
 Do not use the whole Tailscale or private-network range.
@@ -446,7 +666,7 @@ machine-route exclusions have complete copy-ready examples in
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB` | Redis connection. |
 | `REDIS_PASSWORD`, `REDIS_PREFIX` | Redis password and key prefix. |
 | `CRON_ENABLED` | Enables the separate Compose `cron` service. |
-| `CRON_TOKEN` | Required random secret (at least 32 characters) shared by the application and scheduler; set it as a protected GitLab variable for staging deployment. |
+| `CRON_TOKEN` | Required random secret (at least 32 characters) shared by the application and scheduler; set it as a protected host secret for staging deployment. |
 | `CRON_INTERVAL_SECONDS` | Scheduler interval; defaults to 60 seconds. |
 | `CRON_URL`, `CRON_HOST_HEADER` | Internal scheduler URL and optional Host header. |
 | `CRON_TIMEOUT_SECONDS`, `CRON_START_DELAY_SECONDS` | Per-call timeout and initial delay. |
@@ -489,6 +709,19 @@ These restrictions do not protect against a compromised root/application account
 or loss of the host. Keep independent copies with the external backup tools you
 operate; H-Script does not copy backups to another server or encrypt archives.
 
+### Adding browser actions
+
+Record the method, access level, ownership, demo policy and expected response
+in `ci/security/route-matrix.json`. For cookie-based writes, check the POST
+method and the appropriate form or session token in the controller. Recheck
+ownership when writing the record. A missing Origin header still requires a
+token. List any alternate authentication and replay controls in the matrix.
+
+Add a refusal case and verify unchanged data with the isolated HTTP fixtures.
+Check both HTML and HTMX redirects. Run the component, database and browser
+jobs before release. Document any new template exception in the browser
+inventory with its justification and a regression test.
+
 ### Security and initial installation
 
 | Variable | Purpose |
@@ -496,7 +729,7 @@ operate; H-Script does not copy backups to another server or encrypt archives.
 | `CONFIGURATOR_PASSWORD` | Independent configurator password; mandatory in production. |
 | `CONFIGURATOR_ALLOWED_CIDRS` | Optional comma-separated IPv4/IPv6 CIDR allowlist for the Configurator. |
 | `APP_DATA_KEY` | Long random key for authenticated encryption of persisted integration secrets; mandatory in production. |
-| `ALLOW_EMPTY_CONFIGURATOR_PASSWORD` | Local-only exception; keep `0` in production. |
+| `ALLOW_EMPTY_CONFIGURATOR_PASSWORD` | Local-only exception. With a missing or empty password file the configurator stays disabled and the health check uses the home page. Keep `0` in production. |
 | `REQUIRE_TURNSTILE` | Requires configured Turnstile keys at startup. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Public and secret Turnstile keys. |
 | `SESSION_COOKIE_SECURE`, `SESSION_COOKIE_SAMESITE`, `SESSION_GC_MAXLIFETIME` | Session cookie policy and server-side lifetime in seconds; the default lifetime is 30 days while application idle limits remain authoritative. |
@@ -514,7 +747,7 @@ operate; H-Script does not copy backups to another server or encrypt archives.
 | `INTEGRITY_SCAN_MAX_FILES`, `INTEGRITY_SCAN_MAX_FINDINGS` | Hard limits for scanned files and persisted findings. |
 | `INTEGRITY_NOTIFY` | `1` sends one generic administrator notification for each new critical change set. |
 
-After the first successful installation, the following GitLab variables are no
+After the first successful installation, the following bootstrap variables are no
 longer needed: `APP_INSTALL_FORCE` (removed completely), `APP_AUTO_INSTALL`, and
 all `INSTALL_*` bootstrap variables. `APP_AUTO_INSTALL` may instead remain
 explicitly set to `0`. Variables whose names start with `UPDATE_` are current
@@ -545,25 +778,14 @@ Sensitive values support Docker-style `*_FILE` variants, including
 `INSTALL_MAIL_PASSWORD_FILE`. Do not set a plain value and its `_FILE` variant
 at the same time.
 
-#### Session variable in GitLab
+#### Session settings on the host
 
-The staging job requires `APP_DATA_KEY`; use a protected, masked value of at
-least 32 random bytes and never rotate it without re-encrypting saved payment
-and wallet parameters. It also forwards `SESSION_GC_MAXLIFETIME`; add that value
-when the server-side lifetime should be explicit in GitLab:
+Keep `APP_DATA_KEY` stable in protected host storage. Use at least 32 random
+bytes. Changing it requires re-encrypting stored payment and wallet parameters.
+Set `SESSION_GC_MAXLIFETIME=2592000` for an explicit 30-day session lifetime.
+Configure ePochta through **Admin > Settings > SMS**.
 
-| Variable | Recommended value | GitLab type | Visibility | Protected | Expand variable reference |
-| --- | --- | --- | --- | --- | --- |
-| `APP_DATA_KEY` | output of `openssl rand -base64 32` | Variable | Masked | Yes | Off |
-| `SESSION_GC_MAXLIFETIME` | `2592000` | Variable | Visible | Yes | Off |
-
-Use environment scope `staging` (and a separate production-scoped value when a
-production deploy job is added). This value is not a secret. No new CI/CD
-variables are required for ePochta: its API v3 public/private keys are stored
-through **Admin > Settings > SMS**, and an empty private-key field preserves the
-already configured secret.
-
-#### Initial mail variables in GitLab
+#### Initial mail settings
 
 Mail variables seed `Cfg` only during the first empty-database bootstrap with
 `APP_AUTO_INSTALL=1`. With `APP_AUTO_INSTALL=0`, redeployment does not overwrite
@@ -571,37 +793,13 @@ mail settings changed in administration. Existing installations should either
 keep using **Admin > Settings > Mail** or intentionally recreate an empty
 database; auto-install must not be enabled as an update mechanism.
 
-Create the GitLab variables with environment scope `staging` for the staging
-deployment and use the following policy. The `stage/docker-release` branch must
-itself be protected before variables marked **Protected** are available to its
-pipelines.
-
-Do not create `INSTALL_ADMIN_MAIL`, `INSTALL_MAIL_FROM_ADDRESS`, or
-`INSTALL_MAIL_ADMIN_ADDRESS` when all three roles use `APP_SYS_MAIL`; the deploy
-job and installer apply those fallbacks automatically. Add only the override
-whose address must differ. The SMTP username is a provider credential and does
-not have to match any of these addresses.
-
-| Variable | GitLab type | Visibility | Protected | Expand variable reference |
-| --- | --- | --- | --- | --- |
-| `INSTALL_MAIL_HOST` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_PORT` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_SECURE` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_USERNAME` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_PASSWORD` | Variable | Masked | Yes | Off |
-| `INSTALL_MAIL_FROM_ADDRESS` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_ADMIN_ADDRESS` | Variable | Visible | Yes | Off |
-| `INSTALL_MAIL_ADMIN_LANG` | Variable | Visible | Yes | Off |
-
-Use a normal masked `Variable`, not a GitLab `File`, for
-`INSTALL_MAIL_PASSWORD`: the staging job writes a permission-restricted Compose
-environment file and does not mount GitLab runner files into the container. The
-job encodes the value into the internal `INSTALL_MAIL_PASSWORD_B64` transport
-variable, so Docker Compose cannot reinterpret password characters such as `$`;
-do not create the `_B64` variable manually in GitLab. Keep GitLab variable
-expansion disabled as an additional safeguard. For standalone Docker
-deployments, `INSTALL_MAIL_PASSWORD_FILE` remains available when the referenced
-secret file is mounted inside the application container.
+Set `INSTALL_MAIL_HOST`, `INSTALL_MAIL_PORT`, `INSTALL_MAIL_SECURE` and
+`INSTALL_MAIL_USERNAME` on the host. Keep `INSTALL_MAIL_PASSWORD` private.
+Prefer a mounted `INSTALL_MAIL_PASSWORD_FILE`. The alternative
+`INSTALL_MAIL_PASSWORD_B64` transport handles literal dollar signs but provides
+no encryption. Select one password source. Use `INSTALL_MAIL_FROM_ADDRESS`,
+`INSTALL_MAIL_ADMIN_ADDRESS` and `INSTALL_MAIL_ADMIN_LANG` for overrides.
+The default address comes from `APP_SYS_MAIL`.
 
 ## Installation registry and telemetry
 
@@ -1050,11 +1248,19 @@ these captures establish local behavior, while real merchant compatibility
 remains a separate operational check. Tests and fixture files are excluded
 from release artifacts and reject HTTP execution even if mounted locally.
 
-PAW VARY top-ups preserve the original requested fiat and fixed H-Script fee in
-an immutable invoice snapshot. A verified final payment records its actual paid
-fiat in the operation and credits actual fiat minus that fixed fee. Partial
-payments at or below the fee require reconciliation. Sandbox invoices are
-simulated and have no hosted checkout; webhook delivery requires public HTTPS.
+New PAW VARY invoices retain the requested fiat amount, deposit limits and
+commission rules at issue time. H-Script checks the actual payment against
+those limits and calculates the fee on the amount received. It credits the
+difference once. Payments outside the limits or at or below the fee require
+manual reconciliation. If a rate change prevents issuing an invoice for a
+pending operation, start a new operation.
+
+For outstanding invoices issued before this change, automatic settlement
+requires the exact requested amount. Reconcile partial and excess payments
+manually. Previously settled payments keep their recorded amount and fee.
+
+Sandbox invoices are simulated and have no hosted checkout. Webhook delivery
+requires public HTTPS.
 Automated PAW payouts remain disabled.
 
 Partner registration for PAW Payments is informational and does not require
@@ -1099,10 +1305,16 @@ verify the newer source-to-REF receipt bindings. Use the original receipt and
 operation IDs during investigation. It cannot reconstruct an old unbound
 referral event or a complete historical ledger.
 
-The invariant suite retains three explicit characterizations: BAL history may
-lack currency, amount and source operation metadata (F01); legacy `BUY2` has no
-supported confirmation/completion implementation (F10); and trusted direct core
-CASHIN calls can adjust an amount (F11). `BUY2` settlement is unavailable;
+New BAL history entries store the currency, signed change in total balance
+and source operation ID when supplied. Earlier entries affected by F01 remain
+unchanged. The read-only check `balance_history_incomplete` still reports zero
+fields. A transfer between buckets can have a zero net change, and a direct
+adjustment can lack an operation ID. Check each finding against its source
+before drawing conclusions.
+
+The invariant suite retains two explicit characterizations. Legacy `BUY2` has
+no supported confirmation/completion implementation (F10), and trusted direct
+core CASHIN calls can adjust an amount (F11). `BUY2` settlement is unavailable;
 existing records require operator review. F11 does not describe an authenticated
 gateway callback: supported automated settlement checks the original signed
 intent, currency and amount before changing funds. Investigate any unexplained
@@ -1241,7 +1453,7 @@ throughout the indexing migration. Locale URLs override visitor preferences.
 | `/news`, `/news/` | `/<primary>/news/` |
 | `/show/<id>/<slug>` | `/<primary>/show/<id>/<slug>/` |
 | `/show?id=<id>` | `/<primary>/show/?id=<id>` |
-| `/faq`, `/reviews`, `/rules`, `/about` (with or without trailing slash) | `/<primary>/<same-alias>/` |
+| `/faq`, `/reviews`, `/rules` (with or without trailing slash) | `/<primary>/<same-alias>/` |
 | `/intro`, `/intro/` | `/<primary>/intro/` (only indexable while intro is enabled) |
 
 GET/HEAD use 301; other methods use 308 to preserve form bodies. Safe functional
@@ -1375,173 +1587,65 @@ and [localized sitemap rules](https://developers.google.com/search/docs/specialt
 
 ## Image publication
 
-GitLab is the build authority. Every staging revision produces one candidate in
-the GitLab Container Registry, identified by the exact Git tree hash. Staging
-pulls that candidate instead of rebuilding it. A protected release-tag pipeline
-then copies the same multi-architecture manifest to Docker Hub and GHCR without
-rebuilding it.
+GitHub Actions builds and publishes public releases. Send changes to
+`stage` for integration and promote the reviewed revision to `main` via a PR.
+A merge alone does not publish a release.
 
-Published references:
+When changing `VERSION`, add `.github/releases/<version>.md`. Write a summary,
+upgrade guidance and user-visible changes under `## English` and `## Русский`
+in that order. Include `H-Script <version>` in both sections. Review the text
+for accuracy and private information. Run `python3 -B .github/ci/notes.py`
+to preview the release page with schema version and download links. The
+validation job checks the file and publication rebuilds it before any upload.
+
+Create the lightweight tag `v<version>` on the reviewed main commit and run
+the release workflow from main with that tag. It reruns checks and verifies
+the tag and commit. Configure the `release` environment with the variable
+`DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN`. The workflow uses
+the GitHub token for GHCR and GitHub Releases.
+
+The release workflow publishes these image references.
 
 ```text
-registry.gitlab.com/0x241/h-script:tree-<tree-sha>
-docker.io/0x241/h-script:1.0.10
+docker.io/0x241/h-script:1.0.11
 docker.io/0x241/h-script:1.0
 docker.io/0x241/h-script:1
-ghcr.io/0x241/h-script:1.0.10
+ghcr.io/0x241/h-script:1.0.11
 ghcr.io/0x241/h-script:1.0
 ghcr.io/0x241/h-script:1
 ```
 
-Images contain `linux/amd64` and `linux/arm64`, BuildKit SBOM/provenance
-attestations, a generated CycloneDX SBOM, and keyless Cosign signatures. Full
-SemVer tags are immutable and there is no floating `latest` tag. Release
-credentials are stored only as protected CI/CD variables; build and promotion
-utilities are never included in runtime images or shared-hosting archives.
+Images support `linux/amd64` and `linux/arm64`. The workflow checks Cosign
+signatures for both registries and verifies the shared-hosting archive and
+release evidence before promoting tags. Download the archive, checksums,
+evidence and signature bundles from the same GitHub release.
 
-The pipeline enforces blocking Composer/npm audits, source/shared/image scans,
-time-limited exceptions, immutable tag preflight and permanent signed release
-evidence. Pinned-tool refreshes must pass the same gates.
+## Staging from GitHub Actions
 
-The dedicated staging runner reuses the `hscript-release` BuildKit builder and
-its local cache between pipelines; the GitLab registry cache remains the
-runner-independent fallback. The first multi-platform build after a runner or
-runtime change is intentionally slower because PHP extensions are compiled for
-both architectures. Per-commit labels and application files do not invalidate
-that stable runtime layer. New pushes cancel an obsolete in-progress candidate
-build, and a resource group prevents two candidates from competing for the same
-builder. Set `H_SCRIPT_BUILDX_CONFIG` only when the runner needs a persistent
-state directory other than `/tmp/h-script-buildx`.
+Merge the reviewed PR into protected `stage` after H-Script acceptance.
+Dispatch `checks.yml` on that branch once. Use the resulting run number
+and a trusted checkout on the operator machine. The workflow never receives
+host access, database passwords or recovery keys.
 
-Configure these GitLab CI/CD variables before the first public release:
-
-| Variable | Visibility | Protected | Expand variable reference |
-| --- | --- | --- | --- |
-| `DOCKERHUB_USERNAME` | Visible | Yes | Yes |
-| `DOCKERHUB_TOKEN` | Masked and hidden | Yes | No |
-| `GHCR_USERNAME` | Visible | Yes | Yes |
-| `GHCR_TOKEN` | Masked and hidden | Yes | No |
-| `GITHUB_RELEASE_TOKEN` | Masked and hidden | Yes | No |
-
-Use dedicated, least-privilege tokens. Do not create custom variables for the
-GitLab registry: the pipeline uses GitLab's built-in `CI_REGISTRY_*` values.
-`GITHUB_RELEASE_TOKEN` requires write access to repository contents and releases.
-Protect `release/public` and release tags, and enable **Allow Git push requests
-to the repository** for this project's CI job tokens before enabling the manual
-publication jobs. No permanent GitLab release token is required.
-
-GitHub Container Registry creates the first personal-account package as private
-even when its source repository is public. After the first successful image
-promotion, open the `h-script` package on GitHub, select **Package settings**, and
-under **Danger Zone** change its visibility to **Public**. This one-time change
-enables anonymous `docker pull ghcr.io/0x241/h-script:1.0.10`; GitHub does not
-allow a public package to be made private again.
-
-## GitLab staging and GitHub promotion
-
-Maintain local operator procedures for incident handling, scoped consumer
-emergency stop, secret rotation and scheduled drill acceptance.
-Assign actual owners and verify external services before treating local test
-results as operational acceptance.
-
-Before packaging/deployment, `test:release-components` runs application/update,
-API, queue, telemetry, gateway and redaction component tests inside the exact
-candidate image digest with networking disabled. Only the tests are mounted;
-the application and dependencies come from the image. `test:release-migrations`
-uses that digest against disposable, digest-pinned MySQL 8.4 and MariaDB
-10.11/11.4 databases, including partial DDL failure/resume and rollback rejection.
-`test:release-browser` uses the same candidate with a separate pinned
-Chromium/Firefox/WebKit runner to check rendering, CSS/HTMX, login/session and API
-authentication; browser dependencies never enter the application image. All three
-suites block packaging. Staging deploy and manual promotion share a resource
-group and verify the running app/cron image identities against the candidate.
-After deployment, the pipeline pauses (blocked/manual) at the explicit
-`verify-staging` stage. Complete any required update at the staging Configurator
-(`/_cfg?update`, unless `APP_CFG_LINK` is customized), then manually run
-`test:staging-reconciliation` **in the pipeline of the currently deployed image**.
-If no update is required, simply run this verification job. The confirmation
-button does not run migrations or backups; it acknowledges operator readiness.
-The job is blocking (`allow_failure: false`): pending confirmation is not a failed
-deployment, but a real failed check still blocks promotion. Retrying a job from
-an older pipeline is rejected if staging now runs a different candidate.
-`test:staging-reconciliation` runs `php bin/update.php reconcile` in the staging
-app, checking versions/migrations, basic financial invariants, queue, cron and
-telemetry freshness in a read-only DB transaction. Manual promotion requires and
-repeats that gate. It does not repair data or automatically complete an upgrade.
-The legacy shared-hosting format-2 handoff is locally tested through
-the same CLI with an explicit `--project-root`; protected live pipeline acceptance
-remains pending, so phase 4 is not yet accepted for production.
-The updater explicitly rejects application and schema downgrades independently
-of the supported source range. Code rollback remains a separate recovery action
-and is not permission to downgrade a database schema.
-
-GitLab keeps the permanent `main`, `stage/docker-release`, and `release/public`
-branches. The protected `release/public` branch is the only source for GitHub;
-GitHub `main` mirrors it one way and must resolve to the same commit SHA.
-
-1. Develop and review changes in GitLab branches, then merge them into
-   `stage/docker-release`.
-2. Let the staging pipeline build, scan, sign and deploy one exact GitLab
-   Container Registry candidate. Test its migrations, API, queue, payment,
-   telemetry, authentication, and UI.
-   Complete any required Configurator update and manually run
-   `test:staging-reconciliation` in `verify-staging`; proceed only after it passes.
-3. Run the optional manual `release:promote-public` job in the successful staging
-   pipeline. It audits the tested tree and creates one release commit whose
-   parent is the previous `release/public` commit. It never merges staging
-   history into the public branch. Open the manual job by name to override
-   `PUBLIC_RELEASE_TITLE` with a concise description of the public update; the
-   tested staging SHA is retained in the commit body.
-4. Audit the complete `release/public` tree and reachable history for secrets,
-   local configuration, internal agent files, and unreleased documentation.
-5. Run the manual `publish:github-source` job from the same staging pipeline. It
-   fetches GitLab `release/public`, requires its tree to match the tested staging
-   tree, pushes only that clean-history commit to GitHub `main`, and verifies the
-   remote SHA.
-6. Create the protected immutable release tag from `release/public` and verify
-   that both references point to the same commit. The tag starts a dedicated
-   release pipeline.
-7. Run the manual public-image promotion job in the tag pipeline. It verifies
-   the staging signature, copies the same digest to Docker Hub and GHCR, signs
-   the public references, and retains the compiled shared-hosting archive.
-8. Run the manual GitHub release job. It requires GitHub `main` to match the
-   tagged commit, creates the same immutable lightweight tag when it is absent,
-   and publishes the shared-hosting archive, checksum file, and Sigstore bundle.
-   An existing GitHub tag is accepted only when it already points to the exact
-   same commit; the pipeline never overwrites tags.
-
-The next public promotion is rejected until the current `release/public` tip is
-already mirrored to GitHub `main`. This prevents multiple unpublished promotion
-commits from accumulating in the public history. Promoting an identical tree is
-also rejected.
-
-If the GitHub release job fails after an immutable tag has already been created,
-run `publish:recover-shared-github-release` from the current protected staging
-pipeline with `RELEASE_RECOVERY_TAG` and `RELEASE_EVIDENCE_JOB_ID` pointing to
-the original tag job's retained evidence. It verifies and reuses the original
-signed bytes; it never rebuilds a published version. This optional shortcut
-requires permitted cross-pipeline artifact downloads. Otherwise retry the
-publication job in the original tag pipeline; see the supply-chain policy.
-
-`release/public` is permanent and is updated for every release; do not create a
-new temporary transfer branch each time. Only release maintainers should be able
-to update or delete it. The first clean publication may require a one-time
-`force-with-lease` after archiving the previous GitHub `main` tip.
-
-Example remotes:
-
-```bash
-git remote -v
-git remote add github git@github.com:0x241/h-script.git
-git fetch origin --tags
-git fetch github --tags
-git push github origin/release/public:main
-git push github origin/release/public:refs/tags/v1.0.0
+```sh
+python3 -B .github/ci/stage.py RUN_NUMBER ./app.tar
 ```
 
-Do not merge GitHub changes back into GitLab. GitHub is the public release
-mirror; GitLab `stage/docker-release` and `release/public` are the promotion
-gates. Compare SHAs before every mirror push.
+This requires Python 3.10+ and authenticated GitHub CLI. The command checks
+the current stage commit, workflow, required jobs and artifact checksum.
+The tested amd64 artifact expires after one day. If it has expired, repeat
+checks on the current tip. Do not use a PR build for deployment.
+
+On the staging host, verify a recent backup and retain the previous image
+and Compose configuration. Recheck the branch tip before switching. Load the
+verified archive and compare the image revision label with the printed SHA.
+Pin the local image ID via `APP_IMAGE_REF` and set `APP_PULL_POLICY=never`.
+Keep the existing Compose project, host-only configuration, volumes, network
+and recovery mount. Update app, cron and recovery without rebuilding or
+recreating database and Redis. Verify health and image IDs, then run
+`php bin/update.php reconcile` in the app. Stop promotion on a mismatch.
+For a compatible schema, restore the saved image and configuration on failure.
+Handle any required schema update separately before promotion to main.
 
 ## Operations and diagnostics
 

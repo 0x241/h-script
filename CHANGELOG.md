@@ -5,7 +5,66 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-No changes recorded after the 1.0.10 release candidate.
+## [1.0.11]
+
+Application `1.0.11`, schema `1.0.16`. No new schema migration.
+
+### Changed
+
+- PayKassa reserves each invoice during verification and limits new checks to
+  one per 30 seconds per invoice. A separate merchant budget defaults to ten
+  provider requests per minute per merchant key. Failed and uncertain
+  attempts release the active check but still count against both limits.
+- New PAW VARY invoices retain deposit limits and fee rules. Apply both to
+  the actual payment. Reconcile out-of-range payments, amounts that do not
+  cover the fee and mismatches on older invoices manually.
+- Record currency, signed amount and the related operation, when available,
+  on new balance history entries. Leave earlier history intact.
+- Remove the empty About page and omit `?page=1` from first-page canonical URLs.
+
+### Security
+
+- Require the password and a separate, non-reusable second-factor code when
+  enabled. Count failed logins across sessions and consume image CAPTCHA codes.
+- Return consistent public registration conflicts and keep invitation-only
+  registration closed pending invite validation. Check account edit and role
+  assignment permissions, message visibility and reply participants.
+- Check a one-time OAuth state on return from Yandex Money and keep
+  second-factor attempt limits separate from API counter resets.
+- Require an owner-provisioned Configurator password on first use. Build
+  confirmation links from the trusted domain. Check Cloudflare trust separately
+  from ordinary proxy trust.
+- Limit admin mail preview framing to the same origin. Keep stricter CSP
+  directives in report-only mode. Check image limits before decoding.
+- Check request origin and session credentials on browser writes, including
+  HTMX requests. Invalidate pending credentials when the session ID changes.
+- When TLS terminates at a proxy, configure its exact address in
+  `TRUSTED_PROXY_CIDRS`, preserve Host and overwrite X-Forwarded-Proto
+  before upgrading. A scheme mismatch can cause HTTP 403 on sign-in.
+- Validate and re-encode avatar and editor uploads as static images.
+  Enable PHP fileinfo, EXIF and GD with WebP for image processing.
+  Only image URLs under `upload/news/` and `upload/avatar/` are served.
+  Move custom public assets elsewhere. On shared hosting, update both
+  Apache rules files, including `upload/.htaccess`, without deleting uploads.
+- Restrict login and interface return links to the site and align response
+  headers across hosting options.
+
+### Build and documentation
+
+- Separate GitHub Actions checks from publication. Verify the stage revision,
+  jobs and artifact digest. Sign and verify archives and images for release.
+  Include Docker Hub and GHCR references in bilingual GitHub release notes.
+- Document separate shared-hosting settings for `APP_DATA_KEY` and `CRON_TOKEN`.
+  Refresh backups and verify restoration before a code-only upgrade.
+
+### Technical checks and project work
+
+- Test changes on a local copy and check both languages, data preservation
+  and recovery with a changing job queue.
+- Check the public source tree for previously withdrawn documents. Align the
+  description of the existing reserved status with both admin translations.
+- Clarify contribution and testing steps in the PR template. Thanks to the
+  [author of PR #1](https://github.com/0x241/h-script/pull/1).
 
 ## [1.0.10] - 2026-10-28
 

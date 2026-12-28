@@ -83,6 +83,15 @@ if [ -n "${H_SCRIPT_BROWSER_IMAGE:-}" ]; then
         sleep 1
     done
     docker logs --tail 80 "$application"
+    # Needs the real HTTP session/controller and this disposable fixture DB.
+    # Keep the opt-in scoped to this exec, not the network-none component gate.
+    # Each suite owns its cookie jars, demo marker and synthetic rows.
+    # Keep them serial and fail immediately if a fixture refuses to run.
+    for suite in route_mutations_http admin_bulk_demo_http ticket_receipts_http ticket_create_http \
+        ticket_newticket_http ticket_newticket_answer_http ticket_admin_create_http \
+        ticket_answer_close_http ticket_list_bulk_http; do
+        docker exec --env H_SCRIPT_SESSION_MUTATION_TEST=1 "$application" php "tests/$suite.php"
+    done
     docker create --name "$browser" --network "$name" --init --shm-size=1g "$H_SCRIPT_BROWSER_IMAGE" >/dev/null
     browser_created=1
     docker start -a "$browser"

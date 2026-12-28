@@ -128,6 +128,7 @@ RUN apk upgrade --no-cache --available \
         freetype \
         libjpeg-turbo \
         libpng \
+        libwebp \
         mariadb-client \
         mariadb-connector-c \
         'pcre2>=10.49-r0' \
@@ -138,15 +139,17 @@ RUN apk upgrade --no-cache --available \
         freetype-dev \
         libjpeg-turbo-dev \
         libpng-dev \
+        libwebp-dev \
         libxml2-dev \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" \
+        exif \
         gd \
         pdo_mysql \
         soap \
     && pecl install redis-6.3.0 \
     && docker-php-ext-enable redis \
-    && php -r '$required = ["curl", "dom", "gd", "mbstring", "openssl", "pdo_mysql", "redis", "simplexml", "soap", "sodium", "Zend OPcache"]; foreach ($required as $extension) { if (!extension_loaded($extension)) { fwrite(STDERR, "Missing PHP extension: {$extension}\\n"); exit(1); } }' \
+    && php -r '$required = ["curl", "dom", "exif", "fileinfo", "gd", "mbstring", "openssl", "pdo_mysql", "redis", "simplexml", "soap", "sodium", "Zend OPcache"]; foreach ($required as $extension) { if (!extension_loaded($extension)) { fwrite(STDERR, "Missing PHP extension: {$extension}\\n"); exit(1); } }' \
     && apk del .build-deps \
     && rm -rf /tmp/pear /usr/src/php.tar.xz /usr/src/php.tar.xz.asc \
     && mkdir -p /run/apache2 /var/log/apache2

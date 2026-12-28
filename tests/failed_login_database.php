@@ -6,6 +6,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 use HScript\Database\Connection;
 use HScript\Security\FailedLoginPolicy;
+use HScript\Security\LoginTotp;
 use HScript\Update\MigrationLoader;
 use HScript\Update\MigrationRunner;
 use HScript\Update\SchemaStateRepository;
@@ -32,7 +33,7 @@ function opConfirmPrepare($uid, $action, $params, $module): void { $GLOBALS['con
 $db = new Connection();
 if (!$db->open(getenv('DB_HOST'), getenv('DB_NAME'), getenv('DB_USER'), getenv('DB_PASSWORD'))) throw new RuntimeException('Fixture DB unavailable');
 require $root . '/_dbstru.php';
-foreach (array('Users', 'AddInfo', 'Hist', 'Cfg', 'SchemaState', 'SchemaMigrations', 'UpdateRuns') as $table)
+foreach (array('Users', 'AddInfo', 'Hist', 'Cfg', 'ApiRateLimits', 'SchemaState', 'SchemaMigrations', 'UpdateRuns') as $table)
 {
 	$definition = $_dbstru[$table];
 	if ($table === 'AddInfo') $definition = preg_replace('/^  (?:aFailedLoginThreshold|CONSTRAINT chk_account_login_threshold).*\n/m', '', $definition);
@@ -108,5 +109,39 @@ foreach (array(1, 100, null) as $personal)
 }
 $assert(opLoginPrepare('unknown-fixture', 'wrong-password') === 'login_not_found', 'Unknown user failure changed');
 $assert(opLoginPrepare('', '') === 'login_empty', 'Empty login failure changed');
+$_cfg['Sec_BFC'] = 3;
+require_once __DIR__ . '/fixtures/login_ga.php';
+$ga = new GoogleAuthenticator();
+$gaSecret = 'JBSWY3DPEHPK3PXP';
+$gaCode = $ga->getCode($gaSecret);
+$gaUid = $db->insert('Users', array('uLogin' => 'fixture-ga', 'uPass' => $hash, 'uMail' => 'fixture-ga@invalid', 'uState' => 1, 'uLang' => 'en', 'uTheme' => 'light', 'uBFC' => 0));
+$db->insert('AddInfo', array('auID' => $gaUid, 'aGA' => $gaSecret));
+$assert(opLoginPrepare('fixture-ga', $gaCode) === 'login_not_found', 'GA code in password accepted');
+$assert((int)opReadUser($gaUid)['uBFC'] === 1, 'GA code in password did not increment counter');
+$assert(opLoginPrepare('fixture-ga', 'wrong-password', $gaCode) === 'login_not_found', 'Wrong password with valid GA accepted');
+$assert((int)opReadUser($gaUid)['uBFC'] === 2, 'Wrong password did not increment counter');
+$assert(opLoginPrepare('fixture-ga', 'synthetic-login-password', loginFixtureWrongCode($ga, $gaSecret)) === 'GA_wrong', 'Wrong GA code accepted');
+$assert((int)opReadUser($gaUid)['uBFC'] === 3, 'Wrong GA code did not increment counter');
+$assert(opLoginPrepare('fixture-ga', 'synthetic-login-password', '') === 'GA_wrong', 'Empty GA code accepted');
+$assert((int)opReadUser($gaUid)['uBFC'] === 4, 'Empty GA code did not increment counter');
+$accepted = $ga->getCode($gaSecret);
+$assert(opLoginPrepare('fixture-ga', 'synthetic-login-password', $accepted) === (int)$gaUid, 'Correct credentials with GA failed');
+$first = $db;
+$db = new Connection();
+$assert($db->open(getenv('DB_HOST'), getenv('DB_NAME'), getenv('DB_USER'), getenv('DB_PASSWORD')), 'Second fixture connection failed');
+$_SESSION = [];
+$_GS['client_ip'] = '192.0.2.1';
+$assert(opLoginPrepare('fixture-ga', 'synthetic-login-password', $accepted) === 'GA_wrong', 'Second connection reused the accepted code');
+$assert((int)opReadUser($gaUid)['uBFC'] === 5, 'Replay was not counted exactly once');
+
+// Exercise the real affected-row semantics and cleanup without waiting for a new minute.
+$now = time() + 180;
+$apiKey = hash('sha256', 'fixture-api');
+$db->insert('ApiRateLimits', ['arlKey' => $apiKey, 'arlWindow' => 1, 'arlCount' => 1, 'arlUpdatedAt' => 1]);
+for ($i = 1; $i <= 10; ++$i)
+	$assert(LoginTotp::allowAttempt($first, $gaUid, "192.0.2.$i", $now), 'Early account limit');
+$assert(!LoginTotp::allowAttempt($db, $gaUid, '192.0.2.11', $now), 'Account limit not shared across connections');
+$assert($db->count('ApiRateLimits', 'arlUpdatedAt<?d', [$now]) === 1
+	&& $db->count('ApiRateLimits', 'arlKey=?', [$apiKey]) === 1, 'GA cleanup must preserve unrelated API rows');
 ob_end_clean();
 echo "Failed login database integration passed: $checks checks.\n";
