@@ -1,6 +1,6 @@
 # H-Script
 
-H-Script 1.0.10 is a PHP CMS for financial projects. It includes user accounts,
+H-Script 1.0.11 is a PHP CMS for financial projects. It includes user accounts,
 deposits, payment gateways, a referral system, administration tools, installation
 telemetry, and a versioned REST API.
 
@@ -22,11 +22,27 @@ telemetry, and a versioned REST API.
 | VPS without Docker | Nginx/Apache, PHP-FPM, MySQL, and a release archive | Deploy a release or use Git and Composer |
 | Shared hosting | Production release archive with `vendor/` and compiled CSS | Back up runtime data and upload the new release |
 
-For most installations, use the published image. It is reproducible and already
-contains Composer dependencies and compiled CSS. Pin an exact version such as
-`1.0.10`; do not use a floating `latest` tag in production. This source tree targets
-`1.0.10`; the image examples below require that release to have been published.
-Until then, use an existing published tag or build this source for staging.
+**This source tree targets H-Script 1.0.11.** Use the image tags and
+shared-hosting archive below only after the [GitHub release](https://github.com/0x241/h-script/releases)
+has been published and verified. Until then, keep production
+on a verified published version. For isolated testing from source, clear
+`APP_IMAGE_REF` and use `APP_IMAGE=h-script`, `APP_IMAGE_TAG=local` and
+`APP_PULL_POLICY=build`. Do not use a floating `latest` tag.
+
+Verify the image or archive signature before upgrading.
+For Docker, replace any pinned `APP_IMAGE_REF` with the verified digest or
+clear it and use the exact tag with `APP_PULL_POLICY=always`. For shared
+hosting, check the target version before using `prepare --github` or supply
+the verified archive with `prepare --package=/path/h-script-1.0.11-shared-hosting.tar.gz`.
+
+From v1.0.10 on schema `1.0.16`, this is a code-only update. Keep
+`APP_AUTO_INSTALL=0` and `ALLOW_EMPTY_CONFIGURATOR_PASSWORD=0` in production.
+Check update status first and resume any unfinished run. Refresh and test
+your backup manually because code-only updates skip the SQL backup. If the
+installed schema is older, review the required migrations separately.
+Before switching versions, check [proxy settings](#docker-with-a-published-image)
+and [upload rules](#upload-rules). After switching, complete
+the Configurator health check and verify the recorded version.
 
 ## Docker with a published image
 
@@ -54,7 +70,7 @@ Select the published image in `.env`:
 
 ```env
 APP_IMAGE=docker.io/0x241/h-script
-APP_IMAGE_TAG=1.0.10
+APP_IMAGE_TAG=1.0.11
 APP_PULL_POLICY=always
 
 APP_ENV=production
@@ -94,7 +110,7 @@ runs of `openssl rand -hex 32`. Save both in the host's private `.env` (mode
 `0600`). The [key and cron guide](#keys-and-cron-on-shared-hosting) explains
 what each value protects and how to preserve it during updates.
 
-The release workflow publishes the same digest as `ghcr.io/0x241/h-script:1.0.10`.
+The release workflow publishes the same digest as `ghcr.io/0x241/h-script:1.0.11`.
 Both public packages should allow end users to pull without `docker login`. A private GHCR
 package requires a token with `read:packages` permission.
 
@@ -294,6 +310,8 @@ before opening the site. Restrict both files to the PHP account (`0600`, or
 `0640` with a dedicated group if PHP needs group read access).
 Do not grant `0777` to the entire project.
 
+### Upload rules
+
 For Apache, enable `mod_rewrite`, `mod_headers`, and `AllowOverride FileInfo
 Options`. The project `.htaccess` blocks private directories and script execution
 inside `upload/`. On shared hosting the updater preserves the upload directory.
@@ -412,14 +430,15 @@ A normal GitHub source ZIP is not sufficient on hosting without SSH and Composer
 because `vendor/` is not committed.
 
 Download `h-script-<version>-shared-hosting.tar.gz` and `SHA256SUMS` from the
-release pipeline artifacts. Maintainers can build the same compiled package
+published GitHub release. Verify the archive checksum and Sigstore bundle.
+Maintainers can build the same compiled package
 locally with Docker. The `shared-release` target emits only the archive and
 checksum:
 
 ```bash
 docker buildx build \
   --target shared-release \
-  --build-arg APP_VERSION=1.0.10 \
+  --build-arg APP_VERSION=1.0.11 \
   --output type=local,dest=dist \
   .
 (cd dist && sha256sum -c SHA256SUMS)
@@ -430,7 +449,7 @@ Installation procedure:
 1. Create a dedicated MySQL database and user.
 2. Extract the release into the site root.
 3. Grant write access only to the runtime directories listed above.
-4. Confirm that `.htaccess` is active and private files return HTTP 403.
+4. Apply the [upload rules](#upload-rules). Confirm that `.htaccess` is active and private files return HTTP 403.
 5. [Prepare the password and set `APP_DOMAIN`](#prepare-the-configurator-password).
 6. Sign in at `/_cfg`, save the database connection, install and restrict file permissions.
 7. [Configure the encryption key and cron token](#keys-and-cron-on-shared-hosting)
@@ -574,7 +593,7 @@ The complete reference is `docker/env.example`.
 | --- | --- |
 | `APP_ENV`, `APP_DEBUG` | Environment and diagnostic output; use `production` and `0` in production. |
 | `APP_IMAGE` | Local image name, Docker Hub repository, or GHCR package. |
-| `APP_IMAGE_TAG` | Exact release tag, for example `1.0.10`. |
+| `APP_IMAGE_TAG` | Exact release tag, for example `1.0.11`. |
 | `APP_IMAGE_REF` | Optional `repository@sha256:...`; overrides the image/tag pair. Staging always sets it. |
 | `APP_PULL_POLICY` | `build` for source builds or `always` for registry images. |
 | `APP_DOMAIN` | Public hostname without scheme, path or port. Required for confirmation links. |
@@ -1585,13 +1604,13 @@ the tag and commit. Configure the `release` environment with the variable
 `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN`. The workflow uses
 the GitHub token for GHCR and GitHub Releases.
 
-Published references:
+The release workflow publishes these image references.
 
 ```text
-docker.io/0x241/h-script:1.0.10
+docker.io/0x241/h-script:1.0.11
 docker.io/0x241/h-script:1.0
 docker.io/0x241/h-script:1
-ghcr.io/0x241/h-script:1.0.10
+ghcr.io/0x241/h-script:1.0.11
 ghcr.io/0x241/h-script:1.0
 ghcr.io/0x241/h-script:1
 ```
