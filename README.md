@@ -1232,10 +1232,16 @@ verify the newer source-to-REF receipt bindings. Use the original receipt and
 operation IDs during investigation. It cannot reconstruct an old unbound
 referral event or a complete historical ledger.
 
-The invariant suite retains three explicit characterizations: BAL history may
-lack currency, amount and source operation metadata (F01); legacy `BUY2` has no
-supported confirmation/completion implementation (F10); and trusted direct core
-CASHIN calls can adjust an amount (F11). `BUY2` settlement is unavailable;
+New BAL history entries store the currency, signed change in total balance
+and source operation ID when supplied. Earlier entries affected by F01 remain
+unchanged. The read-only check `balance_history_incomplete` still reports zero
+fields. A transfer between buckets can have a zero net change, and a direct
+adjustment can lack an operation ID. Check each finding against its source
+before drawing conclusions.
+
+The invariant suite retains two explicit characterizations. Legacy `BUY2` has
+no supported confirmation/completion implementation (F10), and trusted direct
+core CASHIN calls can adjust an amount (F11). `BUY2` settlement is unavailable;
 existing records require operator review. F11 does not describe an authenticated
 gateway callback: supported automated settlement checks the original signed
 intent, currency and amount before changing funds. Investigate any unexplained

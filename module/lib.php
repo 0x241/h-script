@@ -15,13 +15,15 @@ function opAddHist($oper, $uid = -1, $params = '', $memo = '', $tag = 0, $cid = 
 	global $_GS, $db;
 	if ($uid < 0) 
 		$uid = _uid();
-	// hcID, hSum, hParams, hTag, hMemo, hoID
 	$db->insert('Hist', 
 		array(
 			'hTS' => timeToStamp(), 
 			'hOper' => $oper,
 			'huID' => $uid,
 			'hIP' => $_GS['client_ip'],
+			'hcID' => $cid,
+			'hSum' => $sum,
+			'hoID' => $oid,
 			'hParams' => arrayToStr($params),
 			'hTag' => $tag,
 			'hMemo' => $memo
