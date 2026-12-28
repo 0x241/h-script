@@ -232,10 +232,10 @@ function opRegisterTel($uid, $tel)
 }
 
 /** Confirmation consumption, activation, notifications and financial event share one owner. */
-function opRegisterConfirmCode($confirmation_id)
+function opRegisterConfirmCode($confirmation_id, ?string $smsCode = null)
 {
     global $db;
-    return HScript\Database\TransactionScope::run($db->link, static function () use ($confirmation_id) {
+    $status = HScript\Database\TransactionScope::run($db->link, static function () use ($confirmation_id, $smsCode) {
         global $db, $_cfg, $_GS;
         $op = $db->fetch1Row($db->query("SELECT * FROM Hist WHERE hID=?d AND hOper='CONFIRM' FOR UPDATE", [(int)$confirmation_id]));
         if (!$op || !(int)$op['huID']) return 'code_not_found';
@@ -243,7 +243,13 @@ function opRegisterConfirmCode($confirmation_id)
         if (($_cfg['Confirm_Expire'] ?? 0) > 0 && subStamps($op['hTS']) > $_cfg['Confirm_Expire'] * HS2_UNIX_MINUTE) return 'code_expired';
         if (!empty($_cfg['Confirm_DifIP']) && $_GS['client_ip'] != $op['hIP']) return 'dif_ip';
         $params = strToArray($op['hParams']);
-        if (empty($params['oper']) || ($params['module'] ?? '') !== 'account/register' || strtolower($params['mname'] ?? '') !== 'register') return 'oper_wrong';
+        if (($params['oper'] ?? '') !== 'REG' || ($params['module'] ?? '') !== 'account/register' || strtolower($params['mname'] ?? '') !== 'register') return 'oper_wrong';
+        if ($smsCode !== null || ($params['channel'] ?? 'email') !== 'email' || !empty($params['tel'])) {
+            if ($smsCode === null) return 'code_not_found';
+            useLib('confirm');
+            $checked = opConfirmCheckSms($op, $params, $smsCode);
+            if ($checked !== true) return $checked;
+        }
         $result = opRegisterConfirm((int)$op['huID'], $params, true);
         if ($result !== true) return is_string($result) ? $result : 'oper_wrong';
         if (!$db->update('Hist', ['hTag' => 1], '', 'hID=?d AND hTag=0', [(int)$confirmation_id])) return 'db_error';
@@ -251,6 +257,7 @@ function opRegisterConfirmCode($confirmation_id)
         if (!$saved || (int)$saved['hTag'] !== 1) return 'db_error';
         return true;
     });
+    return $status === false ? 'code_not_found' : $status;
 }
 
 function opRegisterConfirm($uid, $params, $defer_finish = false)

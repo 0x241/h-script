@@ -216,7 +216,8 @@ try
 				{
 					useLib('confirm');
 					$tel = $_user['aTel'];
-					opConfirmPrepareSMS(_uid(), 'OPER', array('oid' => $id, 'tel' => $tel), '', $tel);
+					if (!opConfirmPrepareSMS(_uid(), 'OPER', array('oid' => $id, 'tel' => $tel), '', $tel))
+						return 'oper_disabled';
 					return ['info' => 'Saved', 'url' => moduleToLink('confirm') . '?need_confirm_sms'];
 				}
 				$err = opOperConfirm(_uid(), $id, array());

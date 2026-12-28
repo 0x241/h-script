@@ -12,7 +12,6 @@ function opResetPass($uid)
 	for ($i = 1; $i <= 8; $i++)
 		$pass .= rand($i == 1, 9);
 	$db->update('Users', array('uPass' => hashPassword($pass), 'uPTS' => 1), '', 'uID=?d', array($uid));
-	$db->update('AddInfo', array('aGA' => ''), '', 'auID=?d', array($uid));
 	opAddHist('RST_PASS', $uid);
 	View::SendMailToUser($usr['uMail'],
 		'PassChanged', 

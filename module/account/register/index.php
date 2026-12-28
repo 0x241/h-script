@@ -31,6 +31,9 @@ try
 					$tel = _IN('aTel');
 					if (opConfirmPrepareSMS($nuid, 'REG', array('tel' => $tel), '', $tel))
 						View::showInfo('Saved', moduleToLink('account/register') . '?need_confirm_sms');
+					if (($_SESSION['_confirm_sms']['uid'] ?? null) === (int)$nuid)
+						View::showInfo('*Error', moduleToLink('confirm'));
+					View::showInfo('*Error');
 				}
 				$mail = _IN('uMail');
 				if (opConfirmPrepare($nuid, 'REG', array('mail' => $mail), '', $mail))
