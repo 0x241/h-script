@@ -97,8 +97,11 @@ foreach (['ru' => 'd.m.Y H:i', 'en' => 'm/d/Y H:i'] as $lang => $format) {
     statusCheck(str_contains($retry, $text['auth.error.ga_wrong'])
         && str_contains($retry, htmlspecialchars($route, ENT_QUOTES)), "Missing code keeps return route $lang");
     statusCheck((int)$db->fetch1($db->select('Users', 'uBFC', 'uID=?d', [$memberId])) === 1, 'Only the submitted login counted');
+    $code = $ga->getCode($secret);
+    $padded = requestPage($client, '/login', ['GA' => " $code"] + $credentials + readForm($client, $loginPath, 'Login')[0]);
+    statusCheck(str_contains($padded, $text['auth.error.ga_wrong']), "Padded code accepted $lang");
     $form = readForm($client, $loginPath, 'Login')[0];
-    requestPage($client, '/login', ['GA' => $ga->getCode($secret)] + $credentials + $form, 302);
+    requestPage($client, '/login', ['GA' => $code] + $credentials + $form, 302);
     statusCheck(curl_getinfo($client, CURLINFO_REDIRECT_URL) === "http://fixture.invalid/$route", "Login destination $lang");
     $sessions = array_values(array_filter(curl_getinfo($client, CURLINFO_COOKIELIST),
         static fn(string $cookie): bool => str_contains($cookie, "\tsess\t")));
@@ -112,6 +115,9 @@ foreach (['ru' => 'd.m.Y H:i', 'en' => 'm/d/Y H:i'] as $lang => $format) {
     requestPage($client, $loginPath, null, 302);
     statusCheck(curl_getinfo($client, CURLINFO_REDIRECT_URL) === "http://fixture.invalid/$route", "Signed-in destination $lang");
     curl_setopt($client, CURLOPT_COOKIELIST, 'ALL');
+    $replay = requestPage($client, '/login', ['GA' => $code] + $credentials + readForm($client, $loginPath, 'Login')[0]);
+    statusCheck(str_contains($replay, $text['auth.error.ga_wrong']), "Code reused with a new form certificate and session $lang");
+    statusCheck((int)$db->fetch1($db->select('Users', 'uBFC', 'uID=?d', [$memberId])) === 1, "Replay counter $lang");
 
     [$data] = readForm($client, '/login', 'Login');
     requestPage($client, '/login', ['Login' => $login, 'Pass' => $password] + $data, 302);

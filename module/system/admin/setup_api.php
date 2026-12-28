@@ -135,7 +135,7 @@ if ($action !== '')
 			View::checkFormSecurity('api_rate_clear');
 			if (!isset_IN('confirm'))
 				throw new InvalidArgumentException('Подтвердите очистку счётчиков');
-			if ($db->delete('ApiRateLimits') === false)
+			if ($db->delete('ApiRateLimits', "arlKey NOT LIKE 'ga:%'") === false)
 				throw new RuntimeException('Счётчики не удалось очистить');
 			$setFlash('success', 'Счётчики ограничений очищены');
 		}
@@ -196,7 +196,8 @@ unset($token);
 
 $rateStats = $db->fetch1Row($db->select(
 	'ApiRateLimits',
-	'COUNT(*) AS RowsCount, COALESCE(SUM(arlCount), 0) AS RequestCount, MAX(arlUpdatedAt) AS LastUpdatedAt'
+	'COUNT(*) AS RowsCount, COALESCE(SUM(arlCount), 0) AS RequestCount, MAX(arlUpdatedAt) AS LastUpdatedAt',
+	"arlKey NOT LIKE 'ga:%'"
 ));
 $rateStats['RowsCount'] = (int)($rateStats['RowsCount'] ?? 0);
 $rateStats['RequestCount'] = (int)($rateStats['RequestCount'] ?? 0);

@@ -105,7 +105,7 @@
     {"route": "captcha","method": "GET","auth": "public","min_level": null,"ownership": "none","demo": "read-only","csrf": "none","response": "image"},
     {"route": "captcha/setup","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "controller-specific","csrf": "form-certificate","response": "redirect or 403"},
     {"route": "_cfg?login","method": "GET, POST","auth": "public-authentication","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "configurator-one-time-token","response": "HTML redirect or 4xx"},
-    {"route": "_cfg?pass","method": "GET, POST","auth": "conditional-bootstrap","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "configurator-one-time-token","response": "HTML redirect or 4xx"},
+    {"route": "_cfg?pass","method": "GET, POST","auth": "authenticated-maintenance","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "configurator-one-time-token","response": "HTML redirect or 4xx"},
     {"route": "_cfg?setup","method": "GET, POST","auth": "authenticated-maintenance","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "configurator-one-time-token","response": "HTML redirect or 4xx"},
     {"route": "_cfg?install","method": "GET, POST","auth": "initial-install","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "configurator-one-time-token","response": "HTML redirect or 4xx"},
     {"route": "_cfg?modules","method": "GET","auth": "read-only-diagnostics","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "none","response": "HTML redirect or 4xx"},

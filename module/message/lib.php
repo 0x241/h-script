@@ -20,10 +20,11 @@ function messageSend($from, $frommail, $to, $params, $topic, $text)
 		return 'user_not_found';
 	if (!is_array($params)) $params = array();
 	$params['lang'] = $params['lang'] ?? '';
-	$params['re'] = $params['re'] ?? 0;
+	$params['re'] = intval($params['re'] ?? 0);
 	$params['attn'] = $params['attn'] ?? 0;
-	$params['group'] = $params['group'] ?? 0;
+	$params['group'] = intval($params['group'] ?? 0);
 	$params['full_email'] = $params['full_email'] ?? false;
+	$admin_reply = !empty($params['admin_reply']);
 	if ($frommail and !validMail($frommail))
 		return 'mail_wrong';
 	if (!is_array($to)) 
@@ -65,6 +66,30 @@ function messageSend($from, $frommail, $to, $params, $topic, $text)
 		View::setPage('wrusrs', asStr($wrusrs, ', '));
 		return 'to_wrong';
 	}
+	$thread_group = 0;
+	if ($params['re'] < 0 || $params['group'] < 0)
+		return 'message_not_found';
+	if ($params['re'] > 0)
+	{
+		if (!$admin_reply && ($frommail || !messageBoxBelongsToUser($params['re'], $from)))
+			return 'message_not_found';
+		$root = messageThreadRootBox($params['re']);
+		$thread_group = intval($root['bmID'] ?? 0);
+		if ($thread_group < 1 || !empty($root['bRe'])
+			|| ($params['group'] > 0 && $params['group'] !== $thread_group))
+			return 'message_not_found';
+		if (!$admin_reply)
+		{
+			$visible = messageFilterThreadForUser(messageThreadByBox($root['bID']), $from);
+			if (!$visible)
+				return 'message_not_found';
+			foreach ($users as $u)
+				if (!messageThreadParticipantMatches($visible, $u))
+					return 'to_wrong';
+		}
+	}
+	elseif ($params['group'] > 0)
+		return 'message_not_found';
 	$mid = $db->insert('Msg', array(
 		'muID' => $from,
 		'mTS' => timeToStamp(),
@@ -73,21 +98,14 @@ function messageSend($from, $frommail, $to, $params, $topic, $text)
 		'mTopic' => $topic,
 		'mText' => $text,
 		'mLang' => $lang,
-		'mGroup' => $params['group'],
+		'mGroup' => $thread_group,
 		'mTo' => asStr($to, HS2_NL),
 		'mToCnt' => count($to)
 	));
 	if (!$mid)
 		return 'message_save_failed';
-	if (intval($params['group']) < 1)
-	{
-		$thread_group = intval($params['re']) > 0
-			? messageThreadRootMessageId(intval($params['re']))
-			: intval($mid);
-		if ($thread_group < 1)
-			$thread_group = intval($mid);
-		$db->update('Msg', array('mGroup' => $thread_group), '', 'mID=?d', array($mid));
-	}
+	if ($thread_group < 1)
+		$db->update('Msg', array('mGroup' => intval($mid)), '', 'mID=?d', array($mid));
 	$a = array(
 		'from' => StringHelper::exValue($frommail, $usr['uLogin']),
 		'topic' => $topic,
@@ -243,6 +261,56 @@ function messageThreadRecipient($thread, $sender_id, $prefer_customer = false)
 	return '';
 }
 
+function messageBoxBelongsToUser($box_id, $uid)
+{
+	global $db;
+	$box_id = intval($box_id);
+	$uid = intval($uid);
+	if (($box_id < 1) or ($uid < 1))
+		return false;
+	$row = $db->fetch1Row($db->select(
+		'MBox LEFT JOIN Msg ON Msg.mID=MBox.bmID',
+		'MBox.buID, Msg.muID',
+		'MBox.bID=?d', array($box_id)
+	));
+	if (!$row)
+		return false;
+	return (intval($row['buID'] ?? 0) === $uid) or (intval($row['muID'] ?? 0) === $uid);
+}
+
+function messageFilterThreadForUser($thread, $uid)
+{
+	$uid = intval($uid);
+	if ($uid < 1)
+		return array();
+	return array_values(array_filter(
+		(array)$thread,
+		static fn($item) => (intval($item['buID'] ?? 0) === $uid) or (intval($item['muID'] ?? 0) === $uid)
+	));
+}
+
+function messageThreadParticipantMatches($thread, $user)
+{
+	$target_uid = intval($user['uID'] ?? 0);
+	$target_mail = strtolower(trim((string)($user['uMail'] ?? '')));
+	foreach ((array)$thread as $row)
+	{
+		if ($target_uid > 0)
+		{
+			if ((intval($row['muID'] ?? 0) === $target_uid) or (intval($row['buID'] ?? 0) === $target_uid))
+				return true;
+		}
+		elseif ($target_mail !== '')
+		{
+			$row_mail = strtolower(trim((string)($row['mMail'] ?? '')));
+			$recipient_mail = strtolower(trim((string)($row['recipient_mail'] ?? '')));
+			if (($row_mail === $target_mail) or ($recipient_mail === $target_mail))
+				return true;
+		}
+	}
+	return false;
+}
+
 function messageThreadBelongsToUser($thread, $uid)
 {
 	$uid = intval($uid);
@@ -288,18 +356,20 @@ function messageUserConversationSummaries($uid, $page, $page_size)
 	$uid = intval($uid);
 	messageNormalizeConversationGroups();
 	$groups = $db->fetchIDRows($db->select(
-		'Msg ParticipantMsg LEFT JOIN MBox ParticipantBox ON ParticipantBox.bmID=ParticipantMsg.mID LEFT JOIN Msg ThreadMsg ON ThreadMsg.mGroup=ParticipantMsg.mGroup',
-		'ParticipantMsg.mGroup AS group_id, MAX(ThreadMsg.mTS) AS last_ts, MAX(ParticipantBox.bID) AS box_id',
+		'Msg ParticipantMsg LEFT JOIN MBox ParticipantBox ON ParticipantBox.bmID=ParticipantMsg.mID',
+		'ParticipantMsg.mGroup AS group_id, MAX(ParticipantMsg.mTS) AS last_ts, MAX(ParticipantBox.bID) AS box_id',
 		'(ParticipantMsg.muID=?d or (ParticipantBox.buID=?d and ParticipantBox.bDeleted=0))', array($uid, $uid),
-		'MAX(ThreadMsg.mTS) desc, ParticipantMsg.mGroup desc', '', 'ParticipantMsg.mGroup'
+		'MAX(ParticipantMsg.mTS) desc, ParticipantMsg.mGroup desc', '', 'ParticipantMsg.mGroup'
 	), false, 'group_id');
 	$groups = opArrayPageGet(intval($page), intval($page_size), $groups);
 
 	$list = array();
 	foreach ($groups as $group)
 	{
-		$thread = messageThreadByBox($group['box_id']);
-		if (!$thread or !messageThreadBelongsToUser($thread, $uid))
+		if (!messageBoxBelongsToUser($group['box_id'], $uid))
+			continue;
+		$thread = messageFilterThreadForUser(messageThreadByBox($group['box_id']), $uid);
+		if (!$thread)
 			continue;
 		$first = reset($thread);
 		$last = end($thread);
@@ -316,6 +386,10 @@ function messageUserConversationSummaries($uid, $page, $page_size)
 		$last['_Peer'] = str_starts_with($peer, 'mailto:') ? substr($peer, 7) : $peer;
 		$list[intval($last['bID'])] = $last;
 	}
+	uksort($list, static function ($a, $b) use ($list) {
+		$stamp_cmp = strcmp((string)($list[$b]['mTS'] ?? ''), (string)($list[$a]['mTS'] ?? ''));
+		return $stamp_cmp ?: (intval($b) <=> intval($a));
+	});
 	return $list;
 }
 

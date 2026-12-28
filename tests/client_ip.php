@@ -28,11 +28,26 @@ $assertSame('198.51.100.20', ClientIp::resolve(array(
 	'HTTP_X_FORWARDED_FOR' => '192.0.2.99, 198.51.100.20, 10.0.0.4',
 ), $trusted), 'rightmost untrusted address wins');
 
-$assertSame('198.51.100.21', ClientIp::resolve(array(
+$edge = [
 	'REMOTE_ADDR' => '172.20.0.5',
 	'HTTP_CF_CONNECTING_IP' => '198.51.100.21',
 	'HTTP_X_FORWARDED_FOR' => '198.51.100.21, 203.0.113.9',
-), $trusted), 'cloudflare connecting address takes precedence');
+];
+$previousEdges = getenv('CLOUDFLARE_PROXY_CIDRS');
+try {
+	putenv('CLOUDFLARE_PROXY_CIDRS');
+	$assertSame('203.0.113.9', ClientIp::resolve($edge, $trusted), 'ordinary proxy uses the forwarded chain');
+	$assertSame('127.0.0.1', ClientIp::resolve(['REMOTE_ADDR'=>'127.0.0.1','HTTP_CF_CONNECTING_IP'=>'198.51.100.21'], $trusted), 'no implicit edge');
+	putenv('CLOUDFLARE_PROXY_CIDRS=172.20.0.5/32');
+	$assertSame('198.51.100.21', ClientIp::resolve($edge, $trusted), 'explicit edge');
+	$assertSame('172.20.0.5', ClientIp::resolve($edge, '127.0.0.1/32'), 'edge must also be trusted');
+	$edge['REMOTE_ADDR'] = '172.20.0.6';
+	$assertSame('203.0.113.9', ClientIp::resolve($edge, $trusted), 'different proxy');
+	$edge['HTTP_X_FORWARDED_FOR'] = '203.0.113.9, invalid';
+	$assertSame('172.20.0.6', ClientIp::resolve($edge, $trusted), 'invalid chain is discarded');
+} finally {
+	putenv($previousEdges === false ? 'CLOUDFLARE_PROXY_CIDRS' : 'CLOUDFLARE_PROXY_CIDRS=' . $previousEdges);
+}
 
 $assertSame('2001:db8::7', ClientIp::resolve(array(
 	'REMOTE_ADDR' => '172.20.0.5',

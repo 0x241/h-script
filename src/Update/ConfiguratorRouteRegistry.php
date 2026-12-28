@@ -10,7 +10,6 @@ final class ConfiguratorRouteRegistry
 	public const INITIAL_INSTALL = 'initial-install';
 	public const AUTHENTICATED_MAINTENANCE = 'authenticated-maintenance';
 	public const READ_ONLY_DIAGNOSTICS = 'read-only-diagnostics';
-	public const CONDITIONAL_BOOTSTRAP = 'conditional-bootstrap';
 
 	private const ROUTES = array(
 		'login' => array(
@@ -19,7 +18,7 @@ final class ConfiguratorRouteRegistry
 			'mutates_server_state' => true,
 		),
 		'pass' => array(
-			'access' => self::CONDITIONAL_BOOTSTRAP,
+			'access' => self::AUTHENTICATED_MAINTENANCE,
 			'methods' => array('GET', 'POST'),
 			'mutates_server_state' => true,
 		),

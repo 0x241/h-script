@@ -7,6 +7,7 @@ require dirname(__DIR__) . '/module/account/register/lib.php';
 
 final class RegistrationDbStub
 {
+	public string $conflict = '';
 	private array $users = array(
 		'sponsor' => 42,
 		'self' => 7,
@@ -14,7 +15,7 @@ final class RegistrationDbStub
 
 	public function count(string $table, string $where = '', array $params = array()): int
 	{
-		return 0;
+		return (int)($this->conflict !== '' && str_contains($where, $this->conflict . '=?'));
 	}
 
 	public function select(string $table, string $fields = '*', string $where = '', array $params = array()): array
@@ -98,5 +99,27 @@ $assertSame('inv_empty', opRegisterUserCheck($publicWithoutInvite, 0, false), 'p
 $publicWithInvite = $params('public-with-invite');
 $publicWithInvite['Invite'] = 'arbitrary-invite-code';
 $assertSame('inv_empty', opRegisterUserCheck($publicWithInvite, 0, false), 'public invite-only registration rejected with arbitrary invite');
+
+$_cfg['Account_RegMode'] = 1;
+foreach (['uMail' => 'mail_used', 'uLogin' => 'login_used'] as $field => $error) {
+	$db->conflict = $field;
+	$data = $params('fixture');
+	$assertSame('multi_reg', opRegisterUserCheck($data), 'uniform public conflict');
+	$data = $params('fixture');
+	$assertSame($error, opRegisterUserCheck($data, 0, true), 'admin conflict');
+	$data = $params('fixture');
+	$data['Pass2'] = '';
+	$assertSame('pass_not_equal', opRegisterUserCheck($data), 'validation before conflict');
+}
+
+// The retired AJAX handler must never consult the database or echo a count.
+unset($db);
+foreach (['chkmail', 'chklogin', 'unknown'] as $action) {
+	$_REQUEST = ['do' => $action, 'mail' => 'fixture@example.com', 'login' => 'fixture'];
+	ob_start();
+	require dirname(__DIR__) . '/module/account/register/ajax.php';
+	$assertSame('', ob_get_clean(), 'empty availability response');
+	$assertSame(204, http_response_code(), 'uniform availability status');
+}
 
 echo "Account registration tests passed.\n";

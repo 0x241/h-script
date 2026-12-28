@@ -275,8 +275,10 @@ backup/
 .cfg/
 ```
 
-The first installation also needs permission to create `_config.php` and
-`module/_config/pass`. After installation, restrict those files to `0640`.
+The first installation also needs permission to create `_config.php`.
+[Prepare the configurator password](#prepare-the-configurator-password)
+before opening the site. Restrict both files to the PHP account (`0600`, or
+`0640` with a dedicated group if PHP needs group read access).
 Do not grant `0777` to the entire project.
 
 For Apache, enable `mod_rewrite`, `mod_headers`, and `AllowOverride FileInfo
@@ -309,6 +311,41 @@ location ~ \.php$ {
     fastcgi_pass unix:/run/php/php8.4-fpm.sock;
 }
 ```
+
+### Prepare the configurator password
+
+For a new installation without Docker, run these commands in Bash from the
+extracted site directory. Use a unique password up to 72 bytes. Save it in
+your password manager. The command reads it from standard input, writes only
+the hash to `module/_config/pass` and refuses to overwrite an existing file.
+
+```bash
+read -r -s -p 'Configurator password: ' cfg_password
+printf '\n'
+printf '%s\n' "$cfg_password" | php module/_config/prepare-password.php
+unset cfg_password
+```
+
+If the host has no shell, run this step on a trusted machine with PHP 8.4
+and upload just the generated file via a secure channel. The file must be
+readable by PHP and inaccessible over HTTP. A missing or invalid file makes
+the configurator return HTTP 503. For an upgrade, preserve the existing
+file. Docker provisions it from `CONFIGURATOR_PASSWORD` or
+`CONFIGURATOR_PASSWORD_FILE`. An existing configurator session must sign
+in again after updating.
+
+On a non-Docker host, if the password file is empty or damaged, first
+restrict access to the site and save the file outside the document root.
+Restore a known good copy, or move the unusable file aside before running
+the preparation command. Check the permissions and sign in before reopening
+access.
+
+Set `APP_DOMAIN` in the site's PHP environment before enabling confirmations.
+Use the canonical hostname only, such as `example.com`. Forward that Host
+from a trusted reverse proxy and reject other hostnames at the edge.
+Production confirmation links use HTTPS. A missing domain or mismatched
+Host prevents email confirmations. Include this setting when upgrading a
+shared installation.
 
 Open `https://example.com/_cfg`, configure the database, and run the initial
 installation. Use the [key and cron guide](#keys-and-cron-on-shared-hosting)
@@ -353,8 +390,8 @@ Installation procedure:
 2. Extract the release into the site root.
 3. Grant write access only to the runtime directories listed above.
 4. Confirm that `.htaccess` is active and private files return HTTP 403.
-5. Open `/_cfg`, save the database connection, and run initial installation.
-6. Restrict configuration files to `0640`.
+5. [Prepare the password and set `APP_DOMAIN`](#prepare-the-configurator-password).
+6. Sign in at `/_cfg`, save the database connection, install and restrict file permissions.
 7. [Configure the encryption key and cron token](#keys-and-cron-on-shared-hosting)
    before saving provider credentials. Enable the scheduler and check its statistics.
 8. Test registration, login, mail delivery, and Turnstile over HTTPS.
@@ -432,6 +469,7 @@ the host protects that file from downloads and other accounts. Never commit it
 or keep editor copies in the site. Recheck local directives after updates.
 
 ```apache
+SetEnv APP_DOMAIN "example.com"
 SetEnv APP_DATA_KEY_FILE "/home/ACCOUNT/.hscript/hscript.key"
 SetEnv CRON_TOKEN "YOUR_CRON_TOKEN"
 ```
@@ -498,7 +536,7 @@ The complete reference is `docker/env.example`.
 | `APP_IMAGE_TAG` | Exact release tag, for example `1.0.10`. |
 | `APP_IMAGE_REF` | Optional `repository@sha256:...`; overrides the image/tag pair. Staging always sets it. |
 | `APP_PULL_POLICY` | `build` for source builds or `always` for registry images. |
-| `APP_DOMAIN` | Public domain without a scheme; keep it stable after installation. |
+| `APP_DOMAIN` | Public hostname without scheme, path or port. Required for confirmation links. |
 | `APP_SYS_ID` | Stable system secret/identifier; keep it stable after installation. |
 | `APP_SYS_MAIL` | Default installation email; used for the main administrator, sender and system-notification fallbacks unless their dedicated overrides are set. |
 | `APP_CFG_LINK` | Configurator path; defaults to `_cfg`. |
@@ -507,7 +545,8 @@ The complete reference is `docker/env.example`.
 | `APP_PORT` | Host port mapped to container port 80. |
 | `APP_EXTERNAL_NETWORK` | Existing external reverse-proxy network. |
 | `APP_NETWORK_ALIAS` | Application alias on the external proxy network. |
-| `TRUSTED_PROXY_CIDRS` | Exact trusted reverse-proxy CIDRs allowed to supply forwarded headers; defaults to loopback only. |
+| `TRUSTED_PROXY_CIDRS` | Exact reverse-proxy CIDRs allowed to supply forwarded headers. Defaults to loopback only. Strip untrusted incoming headers at the edge. |
+| `CLOUDFLARE_PROXY_CIDRS` | Leave empty unless Cloudflare connects directly. Only addresses in both proxy lists can supply `CF-Connecting-IP`. Keep the edge ranges current. For an intermediate proxy, strip this header and use a sanitized `X-Forwarded-For` chain. |
 | `OBSERVABILITY_LOG_PATH`, `OBSERVABILITY_METRICS_PATH` | Absolute operator-only NDJSON paths consumed by the external logs/metrics collector. |
 | `NDJSON_ROTATED_FILES`, `NDJSON_RETENTION_DAYS`, `CSP_LOG_MAX_BYTES` | Rotation count (1–100, default 7), required observation days (1–90, default 7), and CSP per-file byte bound (default 20 MiB). |
 | `OBSERVABILITY_LOG_MAX_BYTES`, `OBSERVABILITY_METRICS_MAX_BYTES` | Per-file bounds; active file plus `NDJSON_ROTATED_FILES` private generations (default 7). |
@@ -617,7 +656,7 @@ operate; H-Script does not copy backups to another server or encrypt archives.
 | `CONFIGURATOR_PASSWORD` | Independent configurator password; mandatory in production. |
 | `CONFIGURATOR_ALLOWED_CIDRS` | Optional comma-separated IPv4/IPv6 CIDR allowlist for the Configurator. |
 | `APP_DATA_KEY` | Long random key for authenticated encryption of persisted integration secrets; mandatory in production. |
-| `ALLOW_EMPTY_CONFIGURATOR_PASSWORD` | Local-only exception; keep `0` in production. |
+| `ALLOW_EMPTY_CONFIGURATOR_PASSWORD` | Local-only exception. With a missing or empty password file the configurator stays disabled and the health check uses the home page. Keep `0` in production. |
 | `REQUIRE_TURNSTILE` | Requires configured Turnstile keys at startup. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Public and secret Turnstile keys. |
 | `SESSION_COOKIE_SECURE`, `SESSION_COOKIE_SAMESITE`, `SESSION_GC_MAXLIFETIME` | Session cookie policy and server-side lifetime in seconds; the default lifetime is 30 days while application idle limits remain authoritative. |
@@ -1136,11 +1175,19 @@ these captures establish local behavior, while real merchant compatibility
 remains a separate operational check. Tests and fixture files are excluded
 from release artifacts and reject HTTP execution even if mounted locally.
 
-PAW VARY top-ups preserve the original requested fiat and fixed H-Script fee in
-an immutable invoice snapshot. A verified final payment records its actual paid
-fiat in the operation and credits actual fiat minus that fixed fee. Partial
-payments at or below the fee require reconciliation. Sandbox invoices are
-simulated and have no hosted checkout; webhook delivery requires public HTTPS.
+New PAW VARY invoices retain the requested fiat amount, deposit limits and
+commission rules at issue time. H-Script checks the actual payment against
+those limits and calculates the fee on the amount received. It credits the
+difference once. Payments outside the limits or at or below the fee require
+manual reconciliation. If a rate change prevents issuing an invoice for a
+pending operation, start a new operation.
+
+For outstanding invoices issued before this change, automatic settlement
+requires the exact requested amount. Reconcile partial and excess payments
+manually. Previously settled payments keep their recorded amount and fee.
+
+Sandbox invoices are simulated and have no hosted checkout. Webhook delivery
+requires public HTTPS.
 Automated PAW payouts remain disabled.
 
 Partner registration for PAW Payments is informational and does not require

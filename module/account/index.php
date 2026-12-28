@@ -242,11 +242,11 @@ try
 			View::setError('avatar_large', 'avatar');
 
 		require_once('module/files/lib.php');
-		$avatar = imageLoad('Avatar');
+		$avatar = imageLoad('Avatar', $tooLarge);
 		if (!$avatar)
-			View::setError('avatar_invalid', 'avatar');
+			View::setError($tooLarge ? 'avatar_resolution' : 'avatar_invalid', 'avatar');
 		if ((imagesx($avatar) > 6000) or (imagesy($avatar) > 6000))
-			View::setError('avatar_large', 'avatar');
+			View::setError('avatar_resolution', 'avatar');
 
 		$resized = imageResize($avatar, 256, 256);
 		if (!is_dir(AVATAR_DIR) and !mkdir(AVATAR_DIR, 0775, true))

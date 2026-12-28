@@ -1,7 +1,5 @@
 <?php
 
-use HScript\Util\StringHelper;
-
 use HScript\Template\View;
 
 require_once('module/auth.php');
@@ -42,7 +40,10 @@ try
 	{
 		View::checkFormSecurity('login_frm');
 
-		$gaCode = !StringHelper::sEmpty(_IN('GA')) ? _IN('GA') : _IN('GACode');
+		// _IN trims whitespace, which must invalidate a one-time code.
+		$gaCode = $_POST['GA'] ?? '';
+		if ($gaCode === '')
+			$gaCode = $_POST['GACode'] ?? '';
 		View::setError($uid = opLoginPrepare(_IN('Login'), _IN('Pass'), $gaCode), 'login_frm');
 		View::setError(opLogin($uid, $returnUrl, false, false, _IN('Remember')), 'login_frm');
 		View::showInfo('*Error');
