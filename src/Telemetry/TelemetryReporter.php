@@ -97,6 +97,7 @@ final class TelemetryReporter
 		try
 		{
 			$identity = $this->ensureIdentity();
+			$registration = null;
 			if (empty($this->config['Telemetry_Registered']) || !empty($identity['domain_changed']))
 			{
 				$registration = $this->registerInternal();
@@ -105,6 +106,15 @@ final class TelemetryReporter
 			}
 
 			$payload = $this->dailyPayload($identity, $publicStats);
+			if ($payload === null)
+			{
+				// Each UTC day has one immutable report. Communicate the current
+				// preference without replaying old data or changing that sequence.
+				$registration ??= $this->registerInternal();
+				if (!empty($registration['ok']))
+					$this->writeConfig('NextAttemptAt', (intdiv(time(), 86400) + 1) * 86400);
+				return $registration + ['report_deferred' => true];
+			}
 
 			$result = $this->client->request('POST', 'report', $payload, $identity['token']);
 			if ((int)($result['status'] ?? 0) === 401)
@@ -216,7 +226,7 @@ final class TelemetryReporter
 		}
 	}
 
-	private function dailyPayload(array $identity, ?array $publicStats): array
+	private function dailyPayload(array $identity, ?array $publicStats): ?array
 	{
 		$now = time();
 		$sequence = intdiv($now, 86400);
@@ -227,7 +237,12 @@ final class TelemetryReporter
 			&& (string)($stored['installation_id'] ?? '') === $identity['id']
 			&& (string)($stored['domain'] ?? '') === $this->domain
 		)
+		{
+			$share = $this->sharesPublicStats();
+			if (($stored['stats_consent'] ?? null) !== $share || (!$share && array_key_exists('public_stats', $stored)))
+				return null;
 			return $stored;
+		}
 
 		$payload = array(
 			'schema_version' => TelemetryPayloadValidator::SCHEMA_VERSION,

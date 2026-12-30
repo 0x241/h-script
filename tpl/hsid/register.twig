@@ -1,0 +1,30 @@
+{% if not isset(_GET.need_confirm) and not isset(_GET.need_confirm_sms) %}
+  {% if _cfg.Account_RegMode in [0,3] %}
+    <div class="my-6">
+      <a id="hsid-register" href="{{ hsid_projects }}" rel="noreferrer" hx-boost="false" class="flex w-full items-center justify-center gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 font-bold text-brand transition hover:bg-gray-50 dark:border-gray-800 dark:bg-[#151515] dark:text-white"><img width="24" height="24" src="/favicon.svg" alt="">{{ _t({"key": 'hsid.register.create'}) }}</a>
+      <p class="mt-3 text-sm leading-relaxed text-gray-500 dark:text-gray-400">{{ _t({"key": 'hsid.register.closed'}) }}</p>
+    </div>
+  {% elseif hsid_continue and isset(_GET.done) %}
+    <div id="hsid-finish-registration" class="mb-6 rounded-2xl border border-gray-100 bg-gray-50 p-5 dark:border-gray-800 dark:bg-[#1A1A1A]">
+      <h2 class="text-lg font-bold text-brand dark:text-white">{{ _t({"key": 'hsid.register.finish'}) }}</h2>
+      <p class="mt-2 text-sm leading-relaxed text-gray-500 dark:text-gray-400">{{ _t({"key": 'hsid.register.finish_text'}) }}</p>
+      <a id="hsid-complete" class="mt-4 inline-flex rounded-xl bg-brand px-5 py-3 font-bold text-white dark:bg-white dark:text-brand" hx-boost="false" href="/login?url=hsid%2Findex.php">{{ _t({"key": 'hsid.register.confirm'}) }}</a>
+    </div>
+  {% elseif hsid_continue %}
+    <div id="hsid-continue-registration" class="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-100">
+      <div class="font-bold">{{ _t({"key": 'hsid.register.verified'}) }}</div>
+      {% if hsid_signup %}
+      <p class="mt-1 text-sm">{{ _t({"key": 'hsid.register.without_password'}) }}</p>
+      {% else %}
+      <p class="mt-1 text-sm">{{ _t({"key": 'hsid.register.with_password'}) }}</p>
+      {% endif %}
+      <a href="/login?url=hsid%2Findex.php" hx-boost="false" class="mt-3 inline-flex font-bold underline">{{ _t({"key": 'hsid.register.local'}) }}</a>
+    </div>
+  {% elseif not isset(_GET.done) %}
+    <form method="post" action="/hsid/index.php" hx-boost="false" class="mb-6">
+      <input type="hidden" name="session_csrf" value="{{ session_csrf }}"><input type="hidden" name="action" value="register">
+      <button id="hsid-register" type="submit" class="flex w-full items-center justify-center gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 font-bold text-brand shadow-sm transition hover:bg-gray-50 dark:border-gray-800 dark:bg-[#151515] dark:text-white"><img width="24" height="24" src="/favicon.svg" alt="">{{ _t({"key": 'hsid.register.signup'}) }}</button>
+      <p class="mt-3 text-sm leading-relaxed text-gray-500 dark:text-gray-400">{{ _t({"key": 'hsid.register.intro'}) }}</p>
+    </form>
+  {% endif %}
+{% endif %}

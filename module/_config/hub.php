@@ -1,0 +1,245 @@
+<?php
+
+use HScript\Application;
+use HScript\Database\TransactionScope;
+use HScript\Finance\WalletPortfolio;
+use HScript\Telemetry\PublicStats;
+use HScript\Telemetry\TelemetryReporter;
+use HScript\Update\ConfiguratorCsrf;
+use HScript\Update\UpdateStatusService;
+
+// Only the configurator dispatcher validates the password-bound session and address policy.
+if (empty($_SESSION['cfg_logged']) || !isset($cfgSecurity, $cfgClientIp))
+{
+	http_response_code(403);
+	exit;
+}
+header('Cache-Control: no-store');
+header('Referrer-Policy: same-origin');
+
+$prefix = 'configurator.hub.';
+$action = null;
+if ($method === 'POST')
+{
+	try { ConfiguratorCsrf::consume($_POST['csrf'] ?? null); }
+	catch (Throwable)
+	{
+		$cfgSecurity->audit('telemetry', 'blocked', $cfgClientIp, ['reason' => 'csrf']);
+		http_response_code(403);
+		exit;
+	}
+
+	if (($_POST['telemetry_settings_btnsave'] ?? null) === '1'
+		&& !array_diff(array_keys($_POST), ['csrf', 'telemetry_settings_btnsave', 'share_public_stats'])
+		&& (!array_key_exists('share_public_stats', $_POST) || $_POST['share_public_stats'] === '1'))
+		$action = 'save';
+	elseif (($_POST['telemetry_send_btnsend'] ?? null) === '1'
+		&& !array_diff(array_keys($_POST), ['csrf', 'telemetry_send_btnsend']))
+		$action = 'send';
+	else
+	{
+		http_response_code(400);
+		exit;
+	}
+}
+
+require_once __DIR__ . '/database_state.php';
+$domain = (string)($_GS['domain'] ?? '');
+if (!UpdateStatusService::isReconciled(cfg_update_status($_cfg, $domain)))
+{
+	if ($action !== null) http_response_code(503);
+	include __DIR__ . '/_header.php';
+	echo '<aside class="rounded-lg border p-5">' . htmlspecialchars(cfg_t('configurator.lifecycle.pending_detail')) . '</aside>';
+	include __DIR__ . '/_footer.php';
+	return;
+}
+
+// The configurator skips module/auth.php. Load the existing identity, retry payload
+// and consent before creating a reporter. A GET must never register an installation.
+require_once dirname(__DIR__) . '/dbinit.php';
+$settings = $db->fetchRows($db->select('Cfg', 'Module, Prop, Val',
+	"Module='Telemetry' OR (Module='Demo' AND Prop='Mode')"));
+if (!is_array($settings))
+{
+	http_response_code(503);
+	exit;
+}
+foreach ($settings as $row)
+	$_cfg[$row['Module'] . '_' . $row['Prop']] = $row['Val'];
+
+$demo = file_exists('tpl_c/demo') || !empty($_GS['demo']) || !empty($_cfg['Demo_Mode'])
+	|| in_array(strtolower(trim((string)($_cfg['demo_mode'] ?? ''))), ['1', 'true', 'yes', 'on'], true);
+$share = !$demo && (bool)($_cfg['Telemetry_SharePublicStats'] ?? 1);
+$_cfg['Telemetry_SharePublicStats'] = (int)$share;
+if ($demo && $action === 'save')
+{
+	$cfgSecurity->audit('telemetry_save', 'blocked', $cfgClientIp, ['reason' => 'demo']);
+	http_response_code(403);
+	exit;
+}
+
+if ($action !== null)
+{
+	$ok = false;
+	$saved = false;
+	try
+	{
+		if ($action === 'save')
+		{
+			$share = isset($_POST['share_public_stats']);
+			TransactionScope::run($db->link, static function () use ($db, $share): void {
+				foreach (['Enabled' => 1, 'SharePublicStats' => (int)$share] as $prop => $value)
+					if ($db->replace('Cfg', ['Module' => 'Telemetry', 'Prop' => $prop, 'Val' => $value]) === false)
+						throw new RuntimeException('telemetry_save_failed');
+			});
+			$saved = true;
+			$_cfg['Telemetry_Enabled'] = 1;
+			$_cfg['Telemetry_SharePublicStats'] = (int)$share;
+			$result = (new TelemetryReporter($db, $_cfg, $domain))->register(true);
+		}
+		else
+		{
+			$stats = null;
+			if ($share)
+			{
+				// Use the same enabled currencies, rates and deposit totals as the daily job.
+				useLib('depo');
+				$totals = $db->fetchRows($db->select('Cfg', 'Module, Prop, Val',
+					"(Module='Depo' AND Prop LIKE 'S%') OR (Module='Bal' AND Prop LIKE 'Rate%')"));
+				$_currs = $db->fetchIDRows($db->select('Currs', 'cID, cCID, cCurrID', 'cDisabled=0', null, 'cID'), false, 'cID');
+				if (!is_array($totals) || !is_array($_currs))
+					throw new RuntimeException('telemetry_statistics_unavailable');
+				foreach ($totals as $row)
+					$_cfg[$row['Module'] . '_' . $row['Prop']] = $row['Val'];
+				$_vcurrs = [];
+				foreach ($_currs as $cid => $currency)
+				{
+					$code = ($currency['cCID'] ?? '') === 'CCT' ? WalletPortfolio::code($currency, $cid) : $currency['cCurrID'];
+					$_vcurrs[$code][] = $cid;
+				}
+				$stats = PublicStats::fromDepositStats(depoGetStat(), $_currs);
+			}
+			$result = (new TelemetryReporter($db, $_cfg, $domain))->report($stats, true);
+		}
+		$ok = !empty($result['ok']);
+		$message = match (true) {
+			($result['error'] ?? '') === 'telemetry_cooldown' => $saved ? 'saved_cooldown' : 'cooldown',
+			$saved => $ok ? 'saved' : 'saved_offline',
+			!$ok => 'send_failed',
+			!empty($result['report_deferred']) => 'deferred',
+			default => 'sent',
+		};
+	}
+	catch (Throwable)
+	{
+		$message = $action === 'send' ? 'send_failed' : ($saved ? 'saved_offline' : 'save_failed');
+	}
+	$cfgSecurity->audit('telemetry_' . $action, $ok ? 'success' : 'failed', $cfgClientIp);
+	addMsg(cfg_t($prefix . $message), !$ok);
+	header('Location: ?hub', true, 303);
+	exit;
+}
+
+$escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$label = static fn(string $key): string => $escape(cfg_t($prefix . $key));
+$date = static fn(int $timestamp): string => $timestamp > 0 ? gmdate('Y-m-d H:i:s', $timestamp) . ' UTC' : $label('no_data');
+$lastAttempt = (int)($_cfg['Telemetry_LastAttemptAt'] ?? 0);
+$lastSuccess = (int)($_cfg['Telemetry_LastSuccessAt'] ?? 0);
+$status = (int)($_cfg['Telemetry_LastStatus'] ?? 0);
+$state = $lastAttempt && $lastAttempt >= $lastSuccess && (!empty($_cfg['Telemetry_LastError']) || $status >= 400)
+	? 'error' : (empty($_cfg['Telemetry_Registered']) || !$lastSuccess ? 'waiting' : 'connected');
+$dns = (string)($_cfg['Telemetry_DnsStatus'] ?? '');
+if (!in_array($dns, ['matched', 'mismatch', 'unresolved', 'invalid'], true)) $dns = 'unresolved';
+$proofUntil = (int)($_cfg['Telemetry_DomainVerifiedUntil'] ?? 0);
+$installationId = (string)($_cfg['Telemetry_InstallationID'] ?? '');
+$csrf = $escape(ConfiguratorCsrf::token());
+
+include __DIR__ . '/_header.php';
+?>
+<div class="hs-hub" hx-history="false">
+	<header>
+		<h1><?= $label('title') ?></h1>
+	</header>
+	<section class="hh-box hh-connection" aria-labelledby="hh-site">
+		<div>
+			<h2 id="hh-site"><?= $escape($domain ?: (string)($_cfg['Telemetry_Domain'] ?? '')) ?></h2>
+			<p><?= $label('hsid_hint') ?></p>
+		</div>
+		<div class="hh-actions">
+			<a class="hh-button hh-main" href="/admin/account/setup#hsid-settings" hx-boost="false">
+				<?= $label('hsid_settings') ?><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+			</a>
+			<a class="hh-link" href="https://hub.h-script.com/" rel="noreferrer" hx-boost="false">
+				<?= $label('open_hub') ?><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+			</a>
+		</div>
+	</section>
+
+	<section data-telemetry aria-labelledby="hh-telemetry">
+		<h2 id="hh-telemetry"><?= $label('telemetry') ?></h2>
+		<div class="hh-pair hh-box">
+			<section class="hh-area" data-report-state="<?= $state ?>" aria-labelledby="hh-report">
+				<div class="hh-line">
+					<h3 id="hh-report"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i><?= $label('reports') ?></h3>
+					<span class="hh-status hh-<?= $state ?>"><?= $label($state) ?></span>
+				</div>
+				<p><?= $label('purpose') ?></p>
+				<dl class="hh-times">
+					<div><dt><?= $label('last_attempt') ?></dt><dd><?= $date($lastAttempt) ?></dd></div>
+					<div><dt><?= $label('last_success') ?></dt><dd><?= $date($lastSuccess) ?></dd></div>
+				</dl>
+				<form method="post" action="?hub" name="telemetry_send" hx-boost="false" class="hh-save">
+					<input type="hidden" name="csrf" value="<?= $csrf ?>">
+					<button type="submit" name="telemetry_send_btnsend" value="1" class="hh-button" aria-describedby="hh-send-hint">
+						<i class="fa-regular fa-paper-plane" aria-hidden="true"></i><?= $label('send') ?>
+					</button>
+					<span class="hh-note" id="hh-send-hint"><?= $label('saved_mode') ?></span>
+				</form>
+			</section>
+			<section class="hh-area" data-sharing="<?= $share ? 'on' : 'off' ?>" aria-labelledby="hh-sharing">
+				<div class="hh-line">
+					<h3 id="hh-sharing"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i><?= $label('aggregate') ?></h3>
+					<span class="hh-optional"><?= $label('optional') ?></span>
+				</div>
+				<p id="hh-scope"><?= $label('share_explain') ?></p>
+				<?php if ($demo) { ?>
+					<p class="hh-note"><?= $label('demo') ?></p>
+				<?php } else { ?>
+					<form method="post" action="?hub" name="telemetry_settings" hx-boost="false" class="hh-share-form">
+						<input type="hidden" name="csrf" value="<?= $csrf ?>">
+						<label class="hh-toggle">
+							<input type="checkbox" name="share_public_stats" value="1" <?= $share ? 'checked' : '' ?> aria-describedby="hh-scope hh-save-hint">
+							<span><?= $label('consent') ?></span>
+						</label>
+						<div class="hh-save">
+							<button type="submit" name="telemetry_settings_btnsave" value="1" class="hh-button hh-main"><?= $label('save_stats') ?></button>
+							<span id="hh-save-hint" class="hh-note"><?= $label($share ? 'enabled' : 'disabled') ?></span>
+						</div>
+					</form>
+				<?php } ?>
+			</section>
+			<details class="hh-details">
+				<summary><i class="fa-solid fa-circle-info" aria-hidden="true"></i><?= $label('details') ?><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+				<div class="hh-diagnostics">
+					<dl class="hh-grid">
+						<div><dt><?= $label('version') ?></dt><dd><?= $escape(Application::version()) ?></dd></div>
+						<div><dt><?= $label('installation_id') ?></dt><dd><?= preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/D', $installationId) ? $escape($installationId) : $label('no_data') ?></dd></div>
+						<div><dt><?= $label('installed') ?></dt><dd><?= $date((int)($_cfg['Telemetry_InstalledAt'] ?? 0)) ?></dd></div>
+						<div><dt><?= $label('next_attempt') ?></dt><dd><?= $date((int)($_cfg['Telemetry_NextAttemptAt'] ?? 0)) ?></dd></div>
+						<div><dt><?= $label('last_response') ?></dt><dd><?= $status > 0 ? 'HTTP ' . $status : $label($lastAttempt ? 'no_answer' : 'no_data') ?></dd></div>
+						<div><dt><?= $label('dns_status') ?></dt><dd><?= $label('dns_' . $dns) ?></dd></div>
+						<div><dt><?= $label('dns_checked') ?></dt><dd><?= $date((int)($_cfg['Telemetry_DnsCheckedAt'] ?? 0)) ?></dd></div>
+						<div><dt><?= $label('domain_proof') ?></dt><dd><?= $proofUntil > time() ? $label('proof_verified') . ' ' . $date($proofUntil) : $label('proof_pending') ?></dd></div>
+					</dl>
+					<p><?= $label('dns_tip') ?></p>
+					<dl class="hh-scope">
+						<div><dt><?= $label('reports') ?></dt><dd><?= $label('technical_data') ?></dd></div>
+						<div><dt><?= $label('aggregate') ?></dt><dd><?= $label('share_detail') ?></dd></div>
+						<div><dt><?= $label('privacy') ?></dt><dd><?= $label('not_shared') ?></dd></div>
+					</dl>
+				</div>
+			</details>
+		</div>
+	</section>
+</div>
+<?php include __DIR__ . '/_footer.php'; ?>

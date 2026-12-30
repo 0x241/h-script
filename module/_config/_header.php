@@ -4,7 +4,7 @@ use HScript\Security\IntegrityStateRepository;
 use HScript\Update\ConfiguratorCsrf;
 
 $cfgActive = 'modules';
-foreach (array('security', 'backup', 'update', 'install', 'setup', 'pass', 'login') as $cfgItem)
+foreach (array('security', 'backup', 'update', 'hub', 'install', 'setup', 'pass', 'login') as $cfgItem)
 {
 	if (isset($_GET[$cfgItem]))
 	{
@@ -26,6 +26,7 @@ if (!function_exists('cfg_url'))
 
 $cfgSectionTitles = array(
 	'modules' => cfg_t('configurator.common.modules'),
+	'hub' => cfg_t('configurator.hub.title'),
 	'setup' => cfg_t('configurator.header.setup'),
 	'update' => cfg_t('configurator.common.update'),
 	'backup' => cfg_t('configurator.common.backups'),
@@ -76,6 +77,7 @@ if ($cfgMessage = getMsg())
 		<link rel="stylesheet" href="static/lib/fontawesome/6.5.1/css/all.min.css">
 		<link rel="stylesheet" type="text/css" href="static/css/app.css?v=tailwind-20261022-provider-width1">
 		<link rel="stylesheet" href="static/css/htmx-indicator.css?v=20260929-csp1">
+		<?php if ($cfgLogged) { ?><link rel="stylesheet" href="static/css/configurator-hub.css?v=1"><?php } ?>
 		<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false}'>
 		<script src="static/js/htmx.min.js"></script>
 		<script src="static/js/app.js?v=20261017-provider-ux1" defer></script>
@@ -101,6 +103,7 @@ if ($cfgMessage = getMsg())
 							<?php
 							$cfgNav = array(
 								'modules' => array('fa-boxes-stacked', cfg_t('configurator.common.modules')),
+								'hub' => array('fa-tower-broadcast', 'H-Script Hub'),
 								'setup' => array('fa-sliders', cfg_t('configurator.common.connection')),
 								'backup' => array('fa-box-archive', cfg_t('configurator.common.backups')),
 								'update' => array('fa-rotate', cfg_t('configurator.common.update')),

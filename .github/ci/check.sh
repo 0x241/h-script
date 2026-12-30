@@ -36,7 +36,7 @@ case "$task" in
       --build-arg SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)" --output type=local,dest=dist .
     (cd dist && sha256sum -c SHA256SUMS)
     tar -tzf "dist/h-script-$version-shared-hosting.tar.gz" > dist/entries
-    for file in README.md LICENSE RELEASE SCHEMA_VERSION resources/release-baseline.json resources/update-compatibility.json vendor/autoload.php static/css/app.css {logs,backup,tpl_c,upload}/.htaccess; do
+    for file in README.md LICENSE RELEASE SCHEMA_VERSION resources/release-baseline.json resources/update-compatibility.json vendor/autoload.php static/css/app.css module/hsid/admin.php tpl/hsid/admin.twig static/css/hsid.css module/_config/hub.php static/css/configurator-hub.css {logs,backup,tpl_c,upload}/.htaccess; do
       grep -Fxq "h-script/$file" dist/entries
     done
     sh ci/supply-chain/scan-files.sh shared "dist/h-script-$version-shared-hosting.tar.gz"

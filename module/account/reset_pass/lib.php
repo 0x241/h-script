@@ -5,6 +5,9 @@ use HScript\Template\View;
 function opResetPass($uid)
 {
 	$usr = opReadUser($uid);
+	// An ID-only account can create a backup password only after verifying its ID.
+	if (($usr['uPass'] ?? null) === '!hsid-only!')
+		return false;
 	if (!$usr['uID'])
 		return false;
 	global $db, $_cfg;

@@ -132,6 +132,15 @@ try
 	foreach (array(false, true) as $demo)
 	{
 		if ($demo) $assert(file_put_contents($marker, $tag) !== false, 'demo marker');
+		$context = 'telemetry access';
+		foreach (array(false, true) as $hx)
+			foreach (array('anon', 'disabled', 'user', 'manager', 'admin', 'owner') as $actor)
+				foreach (array(null, ['telemetry_settings_btnsave' => '1'], ['telemetry_send_btnsend' => '1']) as $fields)
+				{
+					$assert($request($actor, 'admin/setup/telemetry', $fields, $hx)[0] === 404, 'retired admin route');
+					$redirect($request($actor, '_cfg?hub', $fields, $hx), $hx, '_cfg?login');
+				}
+		$assert($snapshot() === $baseline, 'telemetry changed without configurator access');
 		foreach ($cases as $route => $case)
 		{
 			[$level, $kind] = $case;

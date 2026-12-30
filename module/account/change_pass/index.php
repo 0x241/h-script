@@ -7,6 +7,9 @@ use HScript\Template\View;
 $_auth = 1;
 require_once('module/auth.php');
 
+if (($_user['uPass'] ?? null) === '!hsid-only!')
+	goToURL(moduleToLink('hsid'));
+
 try 
 {
 

@@ -21,6 +21,7 @@ docker run --rm --network none --entrypoint /bin/sh \
         php ci/security/check-inventory.php --self-test
         php ci/security/check-inventory.php --check
         php ci/security/check-route-matrix.php
+        php tests/hsid_client.php
     '
 docker run --rm --network none --entrypoint php \
     --env H_SCRIPT_NDJSON_DISK_TEST=1 \

@@ -58,6 +58,7 @@
 				</div>
 			{% endif %}
 
+			{% if hsid_register %}{% include "hsid/register.twig" %}{% endif %}
 			{% if isset(_GET.done) %}
 				<div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-100">
 					<div class="text-lg font-bold">{{ _t({"key": 'auth.register.done.title', "default": 'Регистрация успешно завершена!'}) }}</div>
@@ -126,6 +127,13 @@
 						{% if err_mail %}<p class="mt-2 text-sm font-semibold text-red-500">{{ err_mail }}</p>{% endif %}
 					</div>
 
+					{% if hsid_signup %}
+						<input type="hidden" name="hsid_signup" value="{{ hsid_signup }}">
+						<label class="flex items-start gap-3 text-sm font-medium text-brand dark:text-gray-300">
+							<input type="checkbox" class="mt-0.5 h-5 w-5 rounded border-gray-300" name="hsid_consent" value="1" required>
+							<span>{{ _t({"key": 'hsid.register.consent'}) }}</span>
+						</label>
+					{% else %}
 					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<div>
 							<label class="mb-2 block text-sm font-bold text-brand dark:text-gray-300" for="{{ register_form_name }}_uPass">{{ field_password }}</label>
@@ -138,6 +146,8 @@
 							{% if err_pass2 %}<p class="mt-2 text-sm font-semibold text-red-500">{{ err_pass2 }}</p>{% endif %}
 						</div>
 					</div>
+
+					{% endif %}
 
 					{% if _cfg.SMS_REG %}
 						<div>

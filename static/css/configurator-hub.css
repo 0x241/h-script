@@ -1,0 +1,125 @@
+/* The authenticated configurator uses boosted navigation. Scope the entire stylesheet to this page. */
+.hs-hub {
+	--ink: #1b1b1b;
+	--muted: #566171;
+	--line: #e0e3e8;
+	--paper: white;
+	--soft: #f5f7fa;
+	--accent: #1d50be;
+	--good: #08724e;
+	--good-bg: #e7f8ef;
+	--warn: #97470c;
+	--warn-bg: #fff2dd;
+	container-type: inline-size;
+	color: var(--ink);
+	font-size: 14px;
+	line-height: 1.55;
+	overflow-wrap: anywhere;
+}
+.dark .hs-hub {
+	color-scheme: dark;
+	--ink: #fafafa;
+	--muted: #b5bdc9;
+	--line: #313337;
+	--paper: #151515;
+	--soft: #202124;
+	--accent: #93bafd;
+	--good: #80e1b2;
+	--good-bg: #123729;
+	--warn: #ffce87;
+	--warn-bg: #3a2a15;
+}
+.hs-hub h1, .hs-hub h2, .hs-hub h3 { font-weight: 760; line-height: 1.28; letter-spacing: -.035em; }
+.hs-hub h1 { font-size: clamp(24px, 3cqw, 32px); }
+.hs-hub .hh-connection p { max-width: 64ch; }
+.hs-hub h2 { font-size: 21px; }
+.hs-hub h3 { display: flex; align-items: center; gap: 10px; font-size: 17px; letter-spacing: -.02em; }
+.hs-hub p, .hs-hub dt, .hs-hub .hh-note { color: var(--muted); }
+.hs-hub p { margin-top: 9px; }
+.hs-hub > section + section { margin-top: 30px; }
+.hs-hub .hh-box { border: 1px solid var(--line); background: var(--paper); margin-top: 14px; border-radius: 14px; box-shadow: 0 2px 4px rgb(0 0 0 / 2%); }
+.hs-hub .hh-line { display: flex; align-items: center; gap: 9px 14px; flex-wrap: wrap; }
+.hs-hub .hh-connection {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(210px, auto);
+	align-items: center;
+	gap: 16px 30px;
+	padding: 22px 26px;
+}
+.hs-hub .hh-grid dt { font-size: 13px; }
+.hs-hub .hh-grid dd { margin-top: 3px; font-weight: 620; }
+.hs-hub .hh-status, .hs-hub .hh-optional {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-size: 12px;
+	line-height: 1.35;
+	font-weight: 650;
+	color: var(--muted);
+	background: var(--soft);
+	padding: 5px 10px;
+	border-radius: 20px;
+}
+.hs-hub .hh-status::before { content: ''; height: 7px; width: 7px; border-radius: 50%; background: currentColor; }
+.hs-hub .hh-status.hh-connected { background: var(--good-bg); color: var(--good); }
+.hs-hub .hh-status.hh-error, .hs-hub .hh-status.hh-waiting { background: var(--warn-bg); color: var(--warn); }
+.hs-hub .hh-actions { display: grid; gap: 4px; max-width: 310px; justify-items: center; }
+.hs-hub .hh-actions a { width: 100%; text-align: center; }
+.hs-hub .hh-button, .hs-hub .hh-link {
+	display: inline-flex;
+	justify-content: center;
+	align-items: center;
+	gap: 9px;
+	line-height: 1.35;
+	font-weight: 650;
+	font-size: 14px;
+	text-align: center;
+	cursor: pointer;
+	min-height: 42px;
+}
+.hs-hub .hh-button { border: 1px solid var(--line); border-radius: 9px; color: var(--ink); padding: 10px 18px; background: var(--paper); }
+.hs-hub .hh-button:hover, .hs-hub .hh-details summary:hover { background: var(--soft); }
+.hs-hub .hh-button.hh-main { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.hs-hub .hh-button.hh-main:hover { opacity: .88; }
+.hs-hub .hh-link { color: var(--accent); min-height: 36px; }
+.hs-hub .hh-link:hover { text-decoration: underline; text-underline-offset: .2em; }
+.hs-hub :is(a,button,summary,input):focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.hs-hub .hh-pair { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+.hs-hub .hh-area { display: flex; flex-direction: column; padding: 24px 26px; }
+.hs-hub .hh-area + .hh-area { border-inline-start: 1px solid var(--line); }
+.hs-hub .hh-area .hh-line { justify-content: space-between; }
+.hs-hub .hh-area i, .hs-hub summary i { font-size: 15px; color: var(--muted); }
+.hs-hub .hh-times { display: grid; gap: 7px; margin-top: 18px; font-size: 13px; }
+.hs-hub .hh-times > div { display: flex; align-items: center; justify-content: space-between; gap: 2px 10px; flex-wrap: wrap; }
+.hs-hub .hh-times dd { font-variant-numeric: tabular-nums; font-weight: 620; }
+.hs-hub .hh-share-form { display: flex; flex-direction: column; flex: 1; }
+.hs-hub .hh-toggle { margin-top: 15px; display: flex; gap: 10px; align-items: center; cursor: pointer; font-weight: 640; min-height: 30px; }
+.hs-hub .hh-toggle input { width: 19px; height: 19px; flex-shrink: 0; accent-color: var(--accent); cursor: pointer; }
+.hs-hub .hh-save { padding-top: 18px; display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; margin-top: auto; }
+.hs-hub .hh-note { font-size: 12px; line-height: 1.5; }
+.hs-hub .hh-save .hh-note { flex: 1 1 140px; }
+.hs-hub .hh-details { grid-column: 1/-1; border-top: 1px solid var(--line); }
+.hs-hub .hh-details summary { display: flex; align-items: center; gap: 10px; padding: 16px 26px; font-weight: 650; cursor: pointer; border-radius: 0 0 14px 14px; }
+.hs-hub .hh-details summary::-webkit-details-marker { display: none; }
+.hs-hub .hh-details summary i:last-child { margin-left: auto; font-size: 12px; }
+.hs-hub .hh-details[open] summary i:last-child { transform: rotate(180deg); }
+.hs-hub .hh-diagnostics { padding: 4px 26px 24px; }
+.hs-hub .hh-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit,minmax(min(225px,100%),1fr)); background: var(--soft); padding: 18px; border-radius: 10px; font-size: 13px; }
+.hs-hub .hh-diagnostics p { font-size: 13px; }
+.hs-hub .hh-scope { margin-top: 18px; display: grid; gap: 12px; }
+.hs-hub .hh-scope div { display: grid; gap: 8px 20px; grid-template-columns: 175px 1fr; }
+.hs-hub .hh-scope dt { color: var(--ink); font-weight: 650; }
+.hs-hub .hh-scope dd { color: var(--muted); }
+@container (max-width: 845px) {
+	.hs-hub .hh-pair { grid-template-columns: minmax(0,1fr); }
+	.hs-hub .hh-area + .hh-area { border-inline-start: none; border-top: 1px solid var(--line); }
+}
+@container (max-width: 640px) {
+	.hs-hub .hh-connection, .hs-hub .hh-scope div { grid-template-columns: minmax(0,1fr); }
+	.hs-hub .hh-connection, .hs-hub .hh-area, .hs-hub .hh-diagnostics, .hs-hub .hh-details summary { padding: 18px; }
+	.hs-hub .hh-actions { max-width: none; }
+	.hs-hub .hh-actions .hh-link { min-height: 42px; }
+	.hs-hub .hh-save button { width: 100%; }
+	.hs-hub .hh-times > div { display: grid; }
+	.hs-hub .hh-details summary { font-size: 13px; }
+}

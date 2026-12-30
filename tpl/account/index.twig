@@ -232,6 +232,7 @@
 							</div>
 						</div>
 						<div class="space-y-4 p-6">
+							{% if hsid_profile %}{% include "hsid/profile.twig" %}{% endif %}
 							{% if not _cfg.Account_LockData %}
 								<div class="rounded-2xl border border-gray-100 bg-gray-50 p-5 dark:border-gray-800 dark:bg-[#1A1A1A] sm:flex sm:items-center sm:justify-between sm:gap-4">
 									<div>
@@ -241,6 +242,7 @@
 									<a href="{{ _link('account/change_mail', false, 0) }}" class="mt-4 inline-flex rounded-2xl bg-white px-5 py-3 font-bold text-brand transition hover:bg-gray-100 dark:bg-[#202020] dark:text-white dark:hover:bg-[#252525] sm:mt-0">{{ _t({"key": 'account.auth.email_action', "default": 'Сменить E-mail'}) }}</a>
 								</div>
 							{% endif %}
+							{% if not hsid_only %}
 							<div class="rounded-2xl border border-gray-100 bg-gray-50 p-5 dark:border-gray-800 dark:bg-[#1A1A1A] sm:flex sm:items-center sm:justify-between sm:gap-4">
 								<div>
 									<h3 class="text-lg font-bold text-brand dark:text-white">{{ _t({"key": 'account.auth.password', "default": 'Пароль аккаунта'}) }}</h3>
@@ -248,6 +250,7 @@
 								</div>
 								<a href="{{ _link('account/change_pass', false, 0) }}" class="mt-4 inline-flex rounded-2xl bg-brand px-5 py-3 font-bold text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-black dark:bg-white dark:text-brand dark:hover:bg-gray-100 sm:mt-0">{{ _t({"key": 'account.auth.password_action', "default": 'Сменить пароль'}) }}</a>
 							</div>
+							{% endif %}
 						</div>
 					</section>
 				{% endif %}

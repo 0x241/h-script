@@ -37,6 +37,11 @@ final class ConfiguratorRouteRegistry
 			'methods' => array('GET'),
 			'mutates_server_state' => false,
 		),
+		'hub' => array(
+			'access' => self::AUTHENTICATED_MAINTENANCE,
+			'methods' => array('GET', 'POST'),
+			'mutates_server_state' => true,
+		),
 		'update' => array(
 			'access' => self::AUTHENTICATED_MAINTENANCE,
 			'methods' => array('GET', 'POST'),

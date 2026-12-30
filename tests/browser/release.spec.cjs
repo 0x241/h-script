@@ -73,12 +73,19 @@ test('configurator shares translations across login and authenticated sections',
     page.waitForURL(url => !url.search.includes('login')),
     page.locator('[name="bLogin"]').click(),
   ]);
-  for (const section of ['modules', 'security', 'backup', 'update', 'setup', 'pass']) {
+  for (const section of ['modules', 'hub', 'security', 'backup', 'update', 'setup', 'pass']) {
     const response = await page.goto(`/_cfg?${section}`);
     expect(response.status()).toBe(200);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('#cfg-sidebar')).toBeAttached();
     expect(await page.locator('body').innerText()).not.toMatch(/configurator\.|[А-Яа-яЁё]/);
+    if (section === 'hub') {
+      await expect(page.locator('[data-telemetry]')).toBeVisible();
+      await expect(page.locator('form[name="telemetry_send"] button')).toBeVisible();
+      await expect(page.locator('a[href="/admin/account/setup#hsid-settings"]')).toBeVisible();
+      await expect(page.locator('a[href="https://hub.h-script.com/"]')).toBeVisible();
+      expect((await page.content()).includes('hsi_')).toBe(false);
+    }
   }
   await verifyIntegrity(page);
   await page.goto('/_cfg?backup');

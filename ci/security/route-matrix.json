@@ -8,6 +8,16 @@
     "insufficient_level": "login"
   },
   "controls": {
+    "hsid-state": {
+      "reason": "Return from H-Script ID",
+      "auth": "GET and matching state, session user and deadline followed by server-side verification",
+      "replay": "Remove matching state before exchange. No link on ordinary login."
+    },
+    "hsid-open": {
+      "reason": "HTTPS proof, site connection return or sign-in initiation",
+      "auth": "Pending request on the exact site for proof. Session-bound active administrator 99 for the return. Sign-in initiation creates a fresh state.",
+      "replay": "Proof alone grants no access. Connection requires a one-use ticket and same-origin administrator POST."
+    },
     "form": {
       "reason": "Browser form submission",
       "auth": "POST, session certificate scoped by form, Origin if present and Fetch Metadata",
@@ -80,6 +90,7 @@
     }
   },
   "responses": {
+    "hsid": "HTML or redirect, JSON proof, 403 denied, 404 unconfigured or invalid proof, 409 conflict, 503 unavailable",
     "form": "HTML 200 or redirect, certificate 403",
     "pins": "HTML or HTMX fragment 200, token 403",
     "preference": "redirect, invalid language 400, token 403",
@@ -104,6 +115,10 @@
     "cfg-preference": "303 success, 400 invalid value, 403 CSRF"
   },
   "routes": [
+    {"route": "hsid","method": "GET read, POST mutation","auth": "cookie-or-public","min_level": null,"ownership": "guest sign-in or current active member only","demo": "backup password disabled","csrf": "session","response": "hsid","suite": "hsid_client"},
+    {"route": "hsid/admin","method": "GET read, POST mutation","auth": "cookie","min_level": 99,"ownership": "site administrator only, no impersonation","demo": "read-only","csrf": "session","response": "hsid","suite": "hsid_client"},
+    {"route": "hsid/callback","method": "GET","auth": "pending-session","min_level": null,"ownership": "matching state and account","demo": "no site connection","csrf": "hsid-state","response": "hsid","suite": "hsid_client"},
+    {"route": "hsid/open","method": "GET","auth": "proof-or-session","min_level": null,"ownership": "exact pending request or sign-in initiation","demo": "no site connection","csrf": "hsid-open","response": "hsid","suite": "hsid_client"},
     {"route": "index","method": "GET","auth": "public","min_level": null,"ownership": "none","demo": "read-only","csrf": "none","response": "200"},
     {"route": "contact","method": "GET","auth": "public","min_level": null,"ownership": "none","demo": "read-only","csrf": "none","response": "200"},
     {"route": "sitemap","method": "GET","auth": "public","min_level": null,"ownership": "none","demo": "read-only","csrf": "none","response": "XML or text"},
@@ -128,7 +143,6 @@
     {"route": "system/admin/setup_ui","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "owner-only","csrf": "form","response": "form","suite": "route_mutations_http"},
     {"route": "system/admin/setup_mail","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "owner-only","csrf": "form","response": "form","suite": "route_mutations_http"},
     {"route": "system/admin/setup_api","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "owner-only before certificate, redirect","csrf": "form","response": "form","suite": "route_mutations_http"},
-    {"route": "system/admin/setup_telemetry","method": "GET read, POST mutation","auth": "cookie","min_level": 99,"ownership": "administrator","demo": "sharing forced off","csrf": "form","response": "form","suite": "route_mutations_http"},
     {"route": "system/admin/setup_collector","method": "GET read, POST mutation","auth": "cookie","min_level": 99,"ownership": "configured collector domain and ready schema","demo": "no extra route restriction","csrf": "form","response": "form","suite": "route_mutations_http"},
     {"route": "translations/admin","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "owner-only","csrf": "form","response": "form","suite": "route_mutations_http"},
     {"route": "cron","method": "POST","auth": "cron-secret","min_level": null,"ownership": "scheduled-lock","demo": "no extra route restriction","csrf": "cron","response": "cron","suite": "cron_authentication"},
@@ -212,6 +226,7 @@
     {"route": "_cfg?setup","method": "GET, POST","auth": "authenticated-maintenance","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "configurator","response": "configurator","suite": "configurator_password"},
     {"route": "_cfg?install","method": "GET, POST","auth": "initial-install","min_level": null,"ownership": "authenticated configurator session and empty installation database","demo": "not-applicable","csrf": "configurator","response": "install","suite": "configurator_password"},
     {"route": "_cfg?modules","method": "GET","auth": "read-only-diagnostics","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "none","response": "HTML redirect or 4xx"},
+    {"route": "_cfg?hub","method": "GET, POST","auth": "authenticated-maintenance","min_level": null,"ownership": "installation","demo": "sharing forced off, preference changes blocked","csrf": "configurator","response": "configurator","suite": "configurator_password"},
     {"route": "_cfg?update","method": "GET, POST","auth": "authenticated-maintenance","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "configurator","response": "configurator","suite": "configurator_password"},
     {"route": "_cfg?backup","method": "GET, POST","auth": "authenticated-maintenance","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "configurator+download","response": "configurator","suite": "configurator_password"},
     {"route": "_cfg?security","method": "GET, POST","auth": "authenticated-maintenance","min_level": null,"ownership": "installation","demo": "not-applicable","csrf": "configurator","response": "security","suite": "configurator_password"},

@@ -430,6 +430,8 @@ if (!$_user['aGA'])
 	View::setPage('GACode', $_SESSION['GANewCode']);
 	View::setPage('GAQR', $ga->getQRUrl($_user['uLogin'] . '@' . $_GS['domain'], $_SESSION['GANewCode']));
 }
+require_once 'module/hsid/pages.php';
+hsIdPanel('profile');
 View::showPage();
 
 ?>

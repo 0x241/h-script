@@ -74,6 +74,8 @@ $dashboard_metrics = array(
 );
 View::setPage('dashboard_metrics', $dashboard_metrics);
 
+require_once 'module/hsid/pages.php';
+hsIdPanel('cabinet');
 View::showPage();
 
 ?>

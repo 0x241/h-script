@@ -4,12 +4,22 @@ use HScript\Template\View;
 
 require_once('module/auth.php');
 
+require_once 'module/hsid/pages.php';
+hsIdPanel('register');
+
 try 
 {
 
 	if (View::sendedForm('', 'register_frm'))
 	{
 		View::checkFormSecurity('register_frm');
+		// Recheck the local policy after validation, including forms opened before registration closed.
+		$registrationMode = (int)($_cfg['Account_RegMode'] ?? 0);
+		if (!in_array($registrationMode, [1, 2], true))
+		{
+			http_response_code(403);
+			View::setError($registrationMode === 3 ? 'inv_empty' : 'registration_closed', 'register_frm');
+		}
 
 		$limit = new \HScript\Http\ApiRateLimiter($db, 10);
 		if (!$limit->consume('registration', $_GS['client_ip'] ?? $_SERVER['REMOTE_ADDR'] ?? 'unknown')['allowed'])
@@ -20,6 +30,11 @@ try
 			useLib('confirm');
 			if (opConfirmUrl() === null)
 				View::showInfo('*Error');
+		}
+		if (isset($_POST['hsid_signup']))
+		{
+			require_once 'module/hsid/shared.php';
+			hsIdSignupStart($_IN);
 		}
 		View::setError($nuid = opRegisterPrepare($_IN), 'register_frm');
 		if ($nuid > 1)

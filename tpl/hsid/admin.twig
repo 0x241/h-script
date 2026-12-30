@@ -1,0 +1,75 @@
+<section id="hsid-settings" class="mb-6 scroll-mt-28 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm dark:border-gray-800 dark:bg-[#151515]">
+  {% set readonly = demo or hsid_reserved %}
+  {% if readonly %}
+    <div class="border-b border-gray-100 p-6 text-sm dark:border-gray-800">
+      {% if demo %}<p role="status">{{ _t({"key": 'hsid.admin.demo'}) }}</p>{% endif %}
+      {% if hsid_reserved %}<p role="status">{{ _t({"key": 'hsid.admin.reserved'}) }}</p>{% endif %}
+    </div>
+  {% endif %}
+  <form action="/admin/hsid" method="post" hx-boost="false">
+    <input type="hidden" name="session_csrf" value="{{ session_csrf }}">
+    {% if hsid_unavailable %}
+      <div class="p-6">
+        <h2 class="text-lg font-bold text-brand dark:text-white">H-Script ID</h2>
+        <p role="alert" class="mt-2 text-sm text-amber-700 dark:text-amber-200">{{ _t({"key": 'hsid.admin.unavailable'}) }}</p>
+      </div>
+    {% elseif hsid_pair %}
+      <input type="hidden" name="apply" value="pair">
+      <div class="p-6">
+        <h2 class="text-lg font-bold text-brand dark:text-white">H-Script ID</h2>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ _t({"key": 'hsid.admin.intro'}) }} <strong>{{ hsid_origin }}</strong></p>
+        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">{{ _t({"key": 'hsid.admin.intro_local'}) }}</p>
+        {% if hsid_notice == 'cancel' %}
+          <p role="status" class="mt-2 text-sm">{{ _t({"key": 'hsid.admin.cancelled'}) }}</p>
+        {% elseif hsid_notice == 'setup' %}
+          <p role="alert" class="mt-2 text-sm text-amber-700 dark:text-amber-200">{{ _t({"key": 'hsid.admin.setup'}) }}</p>
+        {% elseif hsid_notice == 'retry' %}
+          <p role="alert" class="mt-2 text-sm text-amber-700 dark:text-amber-200">{{ _t({"key": 'hsid.admin.retry'}) }}</p>
+        {% endif %}
+        <button id="hsid-connect" type="submit" class="mt-4 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:opacity-90 dark:bg-white dark:text-brand">{{ _t({"key": 'hsid.admin.connect'}) }}</button>
+      </div>
+    {% else %}
+    <fieldset {% if readonly %}disabled{% endif %}>
+    <input type="hidden" name="apply" value="1">
+    {% if hsid_notice == 'sync' %}
+      <p role="alert" class="p-6 text-sm text-amber-700 dark:text-amber-200">{{ _t({"key": 'hsid.admin.sync'}) }}</p>
+    {% endif %}
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 p-6 dark:border-gray-800">
+      <div class="flex items-center gap-4">
+        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i></div>
+        <div><h2 class="text-lg font-bold text-brand dark:text-white">H-Script ID</h2>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ _t({"key": 'hsid.admin.linked'}) }} · {{ hsid_count }}</p></div>
+      </div>
+      {% if _cfg.HSID_Enabled %}<span class="rounded-full bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-200">{{ _t({"key": 'hsid.admin.enabled'}) }}</span>{% else %}<span class="rounded-full bg-gray-100 px-3 py-2 text-xs font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-300">{{ _t({"key": 'hsid.admin.disabled'}) }}</span>{% endif %}
+    </header>
+    {% if hsid_changed %}<div role="status" class="bg-emerald-50 px-6 py-3 text-sm font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-200">{{ _t({"key": 'hsid.admin.saved'}) }}</div>{% endif %}
+    <div class="grid gap-6 border-b border-gray-100 p-6 dark:border-gray-800 lg:grid-cols-2">
+      <label class="flex cursor-pointer items-start gap-4">
+        <input class="mt-1 h-5 w-5 shrink-0" name="enabled" type="checkbox" value="1" {% if _cfg.HSID_Enabled %}checked{% endif %}>
+        <span><strong class="block text-brand dark:text-white">{{ _t({"key": 'hsid.admin.login'}) }}</strong>
+        <span class="mt-1 block text-sm leading-relaxed text-gray-500 dark:text-gray-400">{{ _t({"key": 'hsid.admin.login_desc'}) }}</span></span>
+      </label>
+      <label class="flex cursor-pointer items-start gap-4">
+        <input class="mt-1 h-5 w-5 shrink-0" name="registration" type="checkbox" value="1" {% if _cfg.HSID_Registration %}checked{% endif %}>
+        <span><strong class="block text-brand dark:text-white">{{ _t({"key": 'hsid.admin.register'}) }}</strong>
+        <span class="mt-1 block text-sm leading-relaxed text-gray-500 dark:text-gray-400">{{ _t({"key": 'hsid.admin.register_desc'}) }}</span>
+        {% if not hsid_registration %}<span class="mt-2 block text-sm font-bold text-amber-700 dark:text-amber-200">{{ _t({"key": 'hsid.admin.closed'}) }}</span>{% endif %}</span>
+      </label>
+    </div>
+    <div class="border-b border-gray-100 p-6 dark:border-gray-800">
+      <label class="flex items-start gap-4">
+        <input class="mt-1 h-5 w-5 shrink-0" type="checkbox" name="passwordless" value="1" {% if _cfg.HSID_Passwordless and hsid_compatible %}checked{% endif %} {% if not hsid_compatible %}disabled{% endif %}>
+        <span><strong class="block text-brand dark:text-white">{{ _t({"key": 'hsid.admin.passwordless'}) }}</strong>
+        <span class="mt-1 block text-sm leading-relaxed text-gray-500 dark:text-gray-400">{{ _t({"key": 'hsid.admin.passwordless_desc'}) }}</span>
+        {% if not hsid_compatible %}<span class="mt-2 block text-sm text-amber-700 dark:text-amber-200">{{ _t({"key": 'hsid.admin.incompatible'}) }}</span>{% endif %}
+        {% if hsid_only_count %}<span class="mt-2 block text-sm text-amber-700 dark:text-amber-200">{{ _t({"key": 'hsid.admin.only_users'}) }} · {{ hsid_only_count }}. {{ _t({"key": 'hsid.admin.keep_enabled'}) }}</span>{% endif %}</span>
+      </label>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-4 p-6">
+      <p class="text-sm text-gray-500 dark:text-gray-400">{{ _t({"key": 'hsid.admin.admin_local'}) }}</p>
+      {% if not readonly %}<button id="hsid-save" type="submit" class="rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:opacity-90 dark:bg-white dark:text-brand">{{ _t({"key": 'hsid.admin.save'}) }}</button>{% endif %}
+    </div>
+    </fieldset>
+    {% endif %}
+  </form>
+</section>

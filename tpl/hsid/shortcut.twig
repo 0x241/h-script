@@ -1,0 +1,3 @@
+{% if _cfg.HSID_Enabled and user.uLevel == 1 and not impersonator %}
+<div class="mb-4 flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-[#151515]"><strong>H-Script ID</strong><a id="hsid-settings" href="/account?tab=auth#hsid-profile" hx-boost="false" class="font-bold text-blue-600">{{ _t({"key": 'hsid.profile.settings'}) }} →</a></div>
+{% endif %}

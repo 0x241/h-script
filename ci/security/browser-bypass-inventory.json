@@ -1,14 +1,14 @@
 [
     {
         "path": "module/_config/_header.php",
-        "line": 80,
+        "line": 82,
         "kind": "php_script_tag",
         "count": 1,
         "sha256": "1e9f13863a158aceb5a2a41f2056dce2d799b102f998c627ef79df605f43c7a8"
     },
     {
         "path": "module/_config/_header.php",
-        "line": 81,
+        "line": 83,
         "kind": "php_script_tag",
         "count": 1,
         "sha256": "8460374317dcffedacee9c42a7fc6f3af247b6a71769a9390b3f5d01a4a95a2e"
@@ -26,6 +26,13 @@
         "kind": "php_script_tag",
         "count": 1,
         "sha256": "96b5173e3bcf778b6b50cf4b7d224862a8d72e3302ada30f11f68402b1161425"
+    },
+    {
+        "path": "module/hsid/pair.php",
+        "line": 159,
+        "kind": "php_script_tag",
+        "count": 1,
+        "sha256": "86065c97ff26073cf417ff365cb389ad5586b55134f1607f4f7b894e0e1cfe70"
     },
     {
         "path": "src/Template/View.php",

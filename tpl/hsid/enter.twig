@@ -1,0 +1,14 @@
+{% if _cfg.HSID_Enabled and not _cfg.Sys_LockSite and not _cfg.Sec_LockSite %}
+{% if url in ['hsid/index.php', '/hsid/index.php'] and hsid_created_recently %}
+<div id="hsid-new-account" class="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-100">
+  <strong>{{ _t({"key": 'hsid.enter.created'}) }}</strong>
+  <p class="mt-1 text-sm leading-relaxed">{{ _t({"key": 'hsid.enter.created_text'}) }}</p>
+</div>
+{% else %}
+<form method="post" action="/hsid/index.php" hx-boost="false" class="mb-6">
+  <input type="hidden" name="session_csrf" value="{{ session_csrf }}">
+  <input type="hidden" name="action" value="login">
+  <button id="hsid-login" class="flex w-full items-center justify-center gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 font-bold text-brand shadow-sm transition hover:bg-gray-50 dark:border-gray-800 dark:bg-[#151515] dark:text-white" type="submit"><img width="24" height="24" src="/favicon.svg" alt="">{{ _t({"key": 'hsid.enter.login'}) }}</button>
+</form>
+{% endif %}
+{% endif %}

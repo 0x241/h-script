@@ -1,6 +1,8 @@
 
 {% include "admin/header.twig" with {"title": 'Настройки'} %}
 
+{% if hsid_admin %}{% include "hsid/admin.twig" %}{% endif %}
+
 {% include "edit.twig" with {
 	"values": cfg,
 	"fields": {
