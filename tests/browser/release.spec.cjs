@@ -58,6 +58,125 @@ test('configurator password change verifies the current password and confirmatio
   await expect(page.getByRole('status').filter({ hasText: 'Password saved!' })).toBeVisible();
 });
 
+test('Hub rechecks ownership without replaying or losing the proof form', async ({ page }) => {
+  // Isolate the operator-only lifecycle from real domains and credentials.
+  const fixture = state => `<section id="hh-ownership" data-ownership-status="${state}"
+      data-unknown="Unavailable" data-retry="Try again">
+    <span class="hh-status">${state}</span>
+    <div class="hh-description">${state === 'active' ? '<time data-valid-seconds="60">until</time>' : ''}</div>
+    <a href="?hub" data-refresh-ownership>Refresh</a>
+    <details open class="hh-verification"><summary>Answer</summary>
+      <input readonly id="hh-response" value="synthetic">
+      <button data-copy-target="hh-response"><span>Copy</span></button>
+      <p id="hh-return" data-expired="Expired">Return to Hub</p>
+    </details>
+    <details><summary><span data-repeat="Repeat" data-request="Request">Request</span></summary>
+      <input id="hh-challenge">
+    </details>
+  </section>`;
+  let decision = 'inactive';
+  const methods = [];
+  // The synthetic HTML and its subresources must share the same transport.
+  // Source both real scripts directly from the candidate image. Chromium may
+  // block private-network scripts loaded by an intercepted navigation.
+  for (const file of ['configurator-hub.js', 'app.js']) {
+    const path = '/static/js/' + file;
+    const response = await page.request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()['content-type'], path).toMatch(/javascript/i);
+    await page.route(path, route => route.fulfill({ response }));
+  }
+  await page.route('/_cfg?hub', route => {
+    if (route.request().isNavigationRequest())
+      return route.fulfill({ contentType: 'text/html', body: fixture('pending') +
+        '<script src="/static/js/configurator-hub.js" defer></script><script src="/static/js/app.js" defer></script>' });
+    methods.push(route.request().method());
+    if (decision === 'offline') return route.abort();
+    return route.fulfill({ contentType: 'text/html', body: fixture(decision) });
+  });
+  await page.clock.install();
+  const state = page.locator('#hh-ownership');
+  const openPanel = async () => {
+    await page.goto('/_cfg?hub');
+    await page.bringToFront();
+    await expect(state).toHaveAttribute('data-status-ready', '1');
+    await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible');
+  };
+  await openPanel();
+  const challenge = page.locator('#hh-challenge');
+  const refresh = async expected => {
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(state).toHaveAttribute('data-ownership-status', expected);
+  };
+  await page.locator('summary:has([data-repeat])').click();
+  await challenge.fill('partial');
+  await refresh('inactive');
+  await expect(challenge).toBeFocused();
+  await expect(challenge).toHaveValue('partial');
+  await expect(page.locator('#hh-response')).toHaveValue('synthetic');
+  decision = 'active';
+  await refresh('active');
+  await expect(page.locator('[data-repeat]')).toHaveText('Repeat');
+  await expect(challenge).toBeFocused();
+  decision = 'offline';
+  await page.locator('[data-refresh-ownership]').click();
+  await expect(state).toHaveAttribute('data-ownership-status', 'unknown');
+  await expect(state.locator('time')).toHaveCount(0);
+  await expect(state).toContainText('Try again');
+  await expect(challenge).toBeVisible();
+  await expect(challenge).toHaveValue('partial');
+  await page.clock.fastForward(301000);
+  await expect(page.locator('#hh-response')).toHaveValue('');
+  await expect(page.locator('[data-copy-target]')).toBeDisabled();
+  await expect(page.locator('#hh-return')).toHaveText('Expired');
+  expect(methods).toEqual(['GET', 'GET', 'GET']);
+
+  // Advance the wall clock without running timers, as when a laptop sleeps.
+  const sleep = async () => page.clock.setSystemTime(new Date(await page.evaluate(() => Date.now() + 301000)));
+  decision = 'inactive';
+  for (const first of ['pageshow', 'visibilitychange']) {
+    await openPanel();
+    methods.length = 0;
+    await sleep();
+    await page.evaluate(first => {
+      const visible = () => document.dispatchEvent(new Event('visibilitychange'));
+      const restored = () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      if (first === 'pageshow') { restored(); visible(); }
+      else { visible(); restored(); }
+    }, first);
+    await expect(state).toHaveAttribute('data-ownership-status', 'inactive');
+    await expect(page.locator('#hh-response')).toHaveValue('');
+    await expect(page.locator('[data-copy-target]')).toBeDisabled();
+    await page.clock.fastForward(301000);
+    expect(methods).toEqual(['GET']);
+  }
+
+  // A click can also precede the restore events. Exercise the real app.js
+  // handler while keeping both clipboard paths inside this disposable page.
+  await openPanel();
+  methods.length = 0;
+  await page.evaluate(() => {
+    window.copies = [];
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async value => { window.copies.push(value); },
+    } });
+    document.execCommand = command => {
+      if (command !== 'copy') return false;
+      window.copies.push(document.activeElement.value);
+      return true;
+    };
+  });
+  const copy = page.locator('[data-copy-target] span');
+  await copy.click();
+  expect(await page.evaluate(() => window.copies)).toEqual(['synthetic']);
+  await sleep();
+  await copy.click();
+  await expect(page.locator('#hh-response')).toHaveValue('');
+  await expect(page.locator('[data-copy-target]')).toBeDisabled();
+  expect(await page.evaluate(() => window.copies)).toEqual(['synthetic']);
+  expect(methods).toEqual([]);
+});
+
 test('configurator shares translations across login and authenticated sections', async ({ page }) => {
   await page.goto('/_cfg?login');
   await chooseConfiguratorLanguage(page, 'ru');
