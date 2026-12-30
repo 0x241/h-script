@@ -14,7 +14,7 @@ try
 		global $_cfg;
 		useLib('confirm');
 		if (opConfirmPrepare($uid, 'RSTPASS'))
-			View::showInfo('Saved', moduleToLink() . '?need_confirm');
+			View::showInfo('Saved', moduleToLink('confirm') . '?need_confirm');
 		View::showInfo('*Error');
 	}
 	

@@ -199,4 +199,29 @@ checkConfirmation($_SESSION['_confirm_code_mode'] === 'short' && opConfirmConsum
 	'Email confirmation lost a later SMS');
 opConfirmReleaseSms($pending);
 checkConfirmation(!isset($_SESSION['_confirm_sms']), 'Completed SMS still bound');
+// A fresh browser cannot request another message until it has authenticated as the owner.
+$_SESSION = [];
+$_cfg['Confirm_Expire'] = 10;
+checkConfirmation((bool)opConfirmPrepare(7, 'RSTPASS', [], 'account/reset_pass'), 'Recovery email not queued');
+checkConfirmation(opConfirmPendingMail(7) === null && opConfirmResendResult(7) === ['*Denied'], 'Guest email resend');
+$_SESSION = ['_uid'=>8];
+checkConfirmation(opConfirmPendingMail(7) === null && opConfirmResendResult(7) === ['*Denied'], 'Wrong email owner');
+$_SESSION = ['_uid'=>7];
+$pendingMail = opConfirmPendingMail(7);
+checkConfirmation($pendingMail !== null && !isset($_SESSION['_confirm_code_mode']), 'Lost pending email in a fresh login');
+checkConfirmation(opConfirmResendResult(7)[0] !== 'Completed', 'Cooldown not enforced');
+$id = (int)$pendingMail['hID'];
+$pdo->exec("UPDATE Hist SET hTS=" . timeToStamp(time() - 75) . " WHERE hID=$id");
+$_GS['client_ip'] = '192.0.2.8';
+checkConfirmation(opConfirmPendingMail(7) === null && opConfirmResendResult(7) === ['*Denied'], 'Different IP resend');
+$_GS['client_ip'] = '192.0.2.7';
+$countMail = static fn(): int => (int)$pdo->query("SELECT COUNT(*) FROM Jobs WHERE jType='email'")->fetchColumn();
+$before = $countMail();
+checkConfirmation(opConfirmResendResult(7) === ['Completed', 'confirm?resent'] && $countMail() === $before + 1,
+	'Bound authenticated recovery resend failed');
+$id = (int)opConfirmPendingMail(7)['hID'];
+$pdo->exec("UPDATE Hist SET hTag=1 WHERE hID=$id");
+checkConfirmation(opConfirmPendingMail(7) === null && opConfirmResendResult(7) === ['*Denied'], 'Completed email resend');
+$pdo->exec("UPDATE Hist SET hTag=0, hTS=" . timeToStamp(time() - 601) . " WHERE hID=$id");
+checkConfirmation(opConfirmPendingMail(7) === null && opConfirmResendResult(7) === ['*Denied'], 'Expired email resend');
 echo "Confirmation scope tests passed.\n";

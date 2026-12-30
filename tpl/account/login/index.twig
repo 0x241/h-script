@@ -6,6 +6,7 @@
 {% if isset_IN('Login') %}{% set login_value = _IN('Login') %}{% endif %}
 {% set login_error = formErrorText(login_form_name, {
 	'login_empty': _t({"key": 'auth.error.login_empty', "login": txt_login, "default": 'Укажите {{login}}/пароль'}),
+	'ga_expired': _t({"key": 'auth.error.ga_expired'}),
 	'login_not_found': _t({"key": 'auth.error.login_not_found', "login": txt_login, "default": 'Неверная пара {{login}}/пароль'}),
 	'not_active': _t({"key": 'auth.error.not_active', "default": 'E-mail аккаунта не подтверждён'}),
 	'banned': _t({"key": 'auth.error.banned', "date": ban_date, "default": 'Доступ в аккаунт приостановлен до {{date}}'}),
@@ -20,6 +21,21 @@
 		</div>
 
 		<div class="mx-auto my-auto w-full max-w-md">
+		{% if login_ga %}
+			<h1 class="mb-2 text-3xl font-bold text-brand dark:text-white">{{ _t({"key": 'auth.login.ga_title'}) }}</h1>
+			<p class="mb-8 text-textDim dark:text-gray-400">{{ _t({"key": 'auth.login.ga_text'}) }}</p>
+			{% set ga_captcha = login_ga_retry ? _cfg.Account_LoginCaptcha : 0 %}
+			<form method="post" action="{{ _link('account/login', false, 0) }}" name="login_ga_frm" class="space-y-5">
+				{{ _getFormSecurity({"form": 'login_ga_frm', "captcha": ga_captcha}) }}
+				{% include "account/login/ga.twig" with {"login_form_name": 'login_ga_frm', "ga_required": true} %}
+				{% include "external/auth.captcha.twig" with {"auth_form_name": 'login_ga_frm', "auth_captcha": ga_captcha} %}
+				<button name="login_ga_frm_btn" value="1" type="submit" class="w-full rounded-2xl bg-brand p-4 font-bold text-white dark:bg-white dark:text-brand">{{ _t({"key": 'auth.login.submit'}) }}</button>
+			</form>
+			<form method="post" action="{{ _link('account/login', false, 0) }}" name="login_cancel_frm" class="mt-4 text-center">
+				{{ _getFormSecurity({"form": 'login_cancel_frm'}) }}
+				<button name="login_cancel_frm_btn" value="1" type="submit" class="font-bold text-blue-600 hover:underline">{{ _t({"key": 'common.cancel'}) }}</button>
+			</form>
+		{% else %}
 			<h1 class="mb-2 text-3xl font-bold text-brand dark:text-white">{{ _t({"key": 'auth.login.title', "default": 'С возвращением'}) }}</h1>
 			<p class="mb-8 text-textDim dark:text-gray-400">{{ _t({"key": 'auth.login.text', "default": 'Войдите в личный кабинет для управления активами.'}) }}</p>
 
@@ -90,7 +106,6 @@
 						</div>
 						{% include "external/auth.password.twig" with {"password_name": 'Pass', "password_id": login_form_name ~ '_Pass', "password_autocomplete": 'current-password', "password_focus_class": 'focus:border-blue-500 focus:ring-blue-500/10 dark:focus:border-blue-500 dark:focus:ring-blue-500/20'} %}
 					</div>
-					{% include "account/login/ga.twig" %}
 					{% include "external/auth.captcha.twig" with {"auth_form_name": login_form_name, "auth_captcha": _cfg.Account_LoginCaptcha} %}
 					<label class="flex items-center gap-3 pt-2 text-sm font-medium text-brand dark:text-gray-300">
 						<input name="Remember" value="1" type="checkbox" class="h-5 w-5 rounded border-gray-300 text-blue-600 focus:outline-none focus:ring-0 focus:ring-offset-0">
@@ -105,6 +120,7 @@
 					</p>
 				{% endif %}
 			{% endif %}
+		{% endif %}
 		</div>
 
 		<div class="mt-10 text-center text-sm text-gray-400">{% include "external/product-copyright.twig" %}</div>

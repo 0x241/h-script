@@ -33,6 +33,8 @@ final class RecoveryDb extends Connection
 
 	public function select($table, $fields = '*', $filter = '', $params = null, $order = '', $limit = '', $group = '')
 	{
+		if ($table === 'Hist')
+			return end($this->rows['Hist']);
 		$key = $filter === 'uLogin=?' ? 'uLogin' : 'uID';
 		return $this->user[$key] === $params[0] ? $this->user : null;
 	}
@@ -157,10 +159,14 @@ foreach ([false, true] as $protected)
 		$params = strToArray($op['hParams']);
 		recoveryCheck($params['oper'] === 'CHGMAIL' && $db->lastMail()['to'] === $new
 			&& opReadUser($uid)['uMail'] === $old, 'Email changed before confirmation');
+		unset($_SESSION['_confirm_code_mode']);
+		recoveryCheck(opConfirmPendingMail($uid) !== null, 'Current mail proof lost without display hint');
 		$_SESSION = [];
 		recoveryCheck(opChangeMailClaim($op, $params) === 'oper_wrong' && $db->rows['Hist'][0]['hTag'] === 0,
 			'Guest consumed the mail confirmation');
 		$_SESSION = ['_lsess' => bin2hex(random_bytes(16))] + $session;
+		recoveryCheck(opConfirmPendingMail($uid, $invalidContext) === null && $invalidContext === 'change_mail'
+			&& opConfirmResendResult($uid) === ['*Denied'], 'Mail resend outlived its authenticated session');
 		recoveryCheck(opChangeMailClaim($op, $params) === 'oper_wrong' && $db->rows['Hist'][0]['hTag'] === 0,
 			'Different session consumed the mail confirmation');
 		recoveryCheck(opConfirmTry($uid, $params) === 'oper_wrong', 'Different session accepted');

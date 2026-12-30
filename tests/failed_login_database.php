@@ -27,7 +27,7 @@ require $root . '/vendor/autoload.php';
 require $root . '/module/lib.php';
 require $root . '/module/account/login/lib.php';
 function _uid(): int { return (int)($_SESSION['_uid'] ?? 0); }
-function moduleToLink($module = ''): string { return $module === 'account/login' ? '/login' : '/cabinet'; }
+function moduleToLink($module = ''): string { return match ($module) { 'account/login'=>'/login', 'confirm'=>'/confirm', default=>'/cabinet' }; }
 function useLib($module = ''): void {}
 function opConfirmPrepare($uid, $action, $params, $module): void { $GLOBALS['confirmations'][] = array($uid, $action, $params); }
 $db = new Connection();
@@ -87,7 +87,7 @@ foreach (array(array(3, null), array(0, 2), array(5, 2), array(2, 5), array(1, 1
 		if ($attempt < $threshold) $assert(!FailedLoginPolicy::needsConfirmation($global, $personal, $attempt), 'Early lockout');
 	}
 	$assert(opLoginPrepare('fixture-login', 'synthetic-login-password') === (int)$uid, 'Correct password failed');
-	$assert(str_contains($login(), '/login?brute_force'), 'Correct password must request confirmation at the threshold');
+	$assert(str_contains($login(), '/confirm?brute_force'), 'Correct password must request confirmation at the threshold');
 	$assert((int)opReadUser($uid)['uBFC'] === $threshold, 'Requesting confirmation reset the counter');
 	$assert(end($confirmations)[1] === 'BFLOGIN', 'Wrong confirmation action');
 	$assert(str_starts_with($login(true), 'LogIn:'), 'Confirmed login did not succeed');
