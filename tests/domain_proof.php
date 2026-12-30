@@ -70,4 +70,59 @@ $changed = new TelemetryReporter($db, $db->config, 'changed.org', $client, $gate
 $assert($changed->register()['ok'], 'Proof outage broke registration');
 $assert((int)$db->config['Telemetry_DomainVerifiedUntil'] === 0, 'Domain change preserved verification');
 $assert($db->config['Telemetry_DomainProofError'] === 'proof_local_error', 'Proof failure not recorded');
+
+// The configurator must not register, refresh an expired domain or post a
+// report as a side effect of reading the operator's confirmation.
+$lookup = new class implements TelemetryClientInterface {
+	public array $requests = [];
+	public array $result = [];
+	public function request(string $method, string $path, array $payload, string $token): array
+	{
+		$this->requests[] = [$method, $path, $payload, $token];
+		if (!$this->result) throw new RuntimeException('Offline');
+		return $this->result;
+	}
+};
+$control = [
+	'telemetry_endpoint' => 'https://h-script.com/api/v1/installations',
+	'Telemetry_InstallationID' => $config['Telemetry_InstallationID'],
+	'Telemetry_Token' => 'hsi_' . str_repeat('e', 64),
+];
+$read = static fn(array $overrides = [], string $domain = 'h-script.com'): array =>
+	TelemetryReporter::ownershipStatus($overrides + $control, $domain, $lookup);
+$until = time() + 300;
+$active = ['state' => 'active', 'until_ts' => $until];
+$ok = ['ok' => true, 'status' => 200, 'data' => $active];
+$lookup->result = $ok;
+$assert($read() === ['active', $until], 'Active ownership not displayed');
+$assert($lookup->requests === [['POST', 'domain-verification', [
+	'operation' => 'ownership_status', 'domain' => 'h-script.com', 'installation_id' => $control['Telemetry_InstallationID'],
+], $control['Telemetry_Token']]], 'Unexpected request or body');
+$lookup->result = ['data' => ['state' => 'inactive', 'until_ts' => 0]] + $ok;
+$assert($read(['telemetry_endpoint' => TelemetryReporter::DEFAULT_ENDPOINT]) === ['inactive', 0], 'Cached ownership after revocation');
+foreach ([
+	[], ['ok' => false] + $ok, ['status' => 401] + $ok, ['status' => 503] + $ok,
+	['data' => ['until_ts' => time() - 1] + $active] + $ok,
+	['data' => ['until_ts' => time() + 900000] + $active] + $ok,
+	['data' => ['until_ts' => (string)$until] + $active] + $ok,
+	['data' => ['state' => 'verified'] + $active] + $ok,
+	['data' => ['state' => 'inactive'] + $active] + $ok,
+	['data' => $active + ['unrelated' => 1]] + $ok,
+] as $reply)
+{
+	$lookup->result = $reply;
+	$assert($read() === ['unknown', 0], 'Invalid or unavailable response misreported ownership');
+}
+$lookup->result = $ok;
+$before = count($lookup->requests);
+$assert($read([], 'client.example.org') === ['unknown', 0], 'Unexpected site');
+foreach ([
+	['Telemetry_Token' => ''], ['Telemetry_Token' => $control['Telemetry_Token'] . "\n"],
+	['Telemetry_InstallationID' => 'invalid'], ['Telemetry_InstallationID' => $control['Telemetry_InstallationID'] . "\n"],
+	['telemetry_endpoint' => 'https://custom.example.org/api/v1/installations'],
+	['telemetry_endpoint' => 'https://hub.h-script.com:443/api/v1/installations'],
+	['telemetry_endpoint' => TelemetryReporter::DEFAULT_ENDPOINT . '/other'],
+] as $change)
+	$assert($read($change) === ['unknown', 0], 'Identity or endpoint validation failed');
+$assert(count($lookup->requests) === $before, 'Unexpected transport call for an ineligible installation');
 echo 'Domain proof tests passed (' . $checks . " checks).\n";

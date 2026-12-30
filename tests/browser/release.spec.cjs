@@ -58,6 +58,64 @@ test('configurator password change verifies the current password and confirmatio
   await expect(page.getByRole('status').filter({ hasText: 'Password saved!' })).toBeVisible();
 });
 
+test('Hub rechecks ownership without replaying or losing the proof form', async ({ page }) => {
+  // Isolate the operator-only lifecycle from real domains and credentials.
+  const fixture = state => `<section id="hh-ownership" data-ownership-status="${state}"
+      data-unknown="Unavailable" data-retry="Try again">
+    <span class="hh-status">${state}</span>
+    <div class="hh-description">${state === 'active' ? '<time data-valid-seconds="60">until</time>' : ''}</div>
+    <a href="?hub" data-refresh-ownership>Refresh</a>
+    <details open class="hh-verification"><summary>Answer</summary>
+      <input readonly id="hh-response" value="synthetic">
+      <button data-copy-target="hh-response">Copy</button>
+      <p id="hh-return" data-expired="Expired">Return to Hub</p>
+    </details>
+    <details><summary><span data-repeat="Repeat" data-request="Request">Request</span></summary>
+      <input id="hh-challenge">
+    </details>
+  </section>`;
+  let decision = 'inactive';
+  const methods = [];
+  await page.route('**/_cfg?hub', route => {
+    if (route.request().isNavigationRequest())
+      return route.fulfill({ contentType: 'text/html', body: fixture('pending') +
+        '<script src="/static/js/configurator-hub.js" defer></script>' });
+    methods.push(route.request().method());
+    if (decision === 'offline') return route.abort();
+    return route.fulfill({ contentType: 'text/html', body: fixture(decision) });
+  });
+  await page.clock.install();
+  await page.goto('/_cfg?hub');
+  const state = page.locator('#hh-ownership');
+  const challenge = page.locator('#hh-challenge');
+  const refresh = async expected => {
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(state).toHaveAttribute('data-ownership-status', expected);
+  };
+  await page.locator('summary:has([data-repeat])').click();
+  await challenge.fill('partial');
+  await refresh('inactive');
+  await expect(challenge).toBeFocused();
+  await expect(challenge).toHaveValue('partial');
+  await expect(page.locator('#hh-response')).toHaveValue('synthetic');
+  decision = 'active';
+  await refresh('active');
+  await expect(page.locator('[data-repeat]')).toHaveText('Repeat');
+  await expect(challenge).toBeFocused();
+  decision = 'offline';
+  await page.locator('[data-refresh-ownership]').click();
+  await expect(state).toHaveAttribute('data-ownership-status', 'unknown');
+  await expect(state.locator('time')).toHaveCount(0);
+  await expect(state).toContainText('Try again');
+  await expect(challenge).toBeVisible();
+  await expect(challenge).toHaveValue('partial');
+  await page.clock.fastForward(301000);
+  await expect(page.locator('#hh-response')).toHaveValue('');
+  await expect(page.locator('[data-copy-target]')).toBeDisabled();
+  await expect(page.locator('#hh-return')).toHaveText('Expired');
+  expect(methods).toEqual(['GET', 'GET', 'GET']);
+});
+
 test('configurator shares translations across login and authenticated sections', async ({ page }) => {
   await page.goto('/_cfg?login');
   await chooseConfiguratorLanguage(page, 'ru');

@@ -11,6 +11,8 @@ Database schemas have their own version numbers.
 
 ## [Unreleased]
 
+- Show current Hub ownership on the service installation and refresh it on return to the configurator. Separate reporting, optional statistics and diagnostics in five languages.
+
 - Keep H-Script ID in account settings and outbound reporting in the configurator.
 - Route default registration and reporting to Hub. Remove the private registry,
   receiver and statistics token management from the client distribution.

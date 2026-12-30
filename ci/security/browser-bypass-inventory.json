@@ -4,11 +4,18 @@
         "line": 82,
         "kind": "php_script_tag",
         "count": 1,
-        "sha256": "1e9f13863a158aceb5a2a41f2056dce2d799b102f998c627ef79df605f43c7a8"
+        "sha256": "c4bf7035fe3d18a6df7e370743e5ff27d8089615c3a496817cd6f54a9167cb32"
     },
     {
         "path": "module/_config/_header.php",
         "line": 83,
+        "kind": "php_script_tag",
+        "count": 1,
+        "sha256": "1e9f13863a158aceb5a2a41f2056dce2d799b102f998c627ef79df605f43c7a8"
+    },
+    {
+        "path": "module/_config/_header.php",
+        "line": 84,
         "kind": "php_script_tag",
         "count": 1,
         "sha256": "8460374317dcffedacee9c42a7fc6f3af247b6a71769a9390b3f5d01a4a95a2e"
@@ -110,6 +117,13 @@
         "kind": "js_navigation",
         "count": 1,
         "sha256": "eaf90302573f82126fddce14750f35c694f467a5fd2580fb8c1c8346bddbedc0"
+    },
+    {
+        "path": "static/js/configurator-hub.js",
+        "line": 51,
+        "kind": "js_html",
+        "count": 1,
+        "sha256": "b501d14b5e9b03d7253c6dcd064ea7e83d0a895631de40218ebba52c146e10d7"
     },
     {
         "path": "static/js/htmx.min.js",

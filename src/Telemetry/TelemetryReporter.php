@@ -16,7 +16,7 @@ use Throwable;
 final class TelemetryReporter
 {
 	private const SCHEMA_VERSION = 2;
-	private const DEFAULT_ENDPOINT = 'https://hub.h-script.com/api/v1/installations';
+	public const DEFAULT_ENDPOINT = 'https://hub.h-script.com/api/v1/installations';
 	private const LEGACY_ENDPOINT = 'https://h-script.com/api/v1/installations';
 
 	private Connection $db;
@@ -40,15 +40,55 @@ final class TelemetryReporter
 				?: (string)(getenv('APP_DOMAIN') ?: '')
 				?: (string)($_SERVER['SERVER_NAME'] ?? '')
 		);
+		$this->client = $client ?: new TelemetryClient(self::endpoint($config));
+		$this->attemptGate = $attemptGate ?: new TelemetryAttemptGate($db);
+	}
+
+	private static function endpoint(array $config): string
+	{
 		$endpoint = trim((string)($config['telemetry_endpoint'] ?? ''));
 		if ($endpoint === '')
 			$endpoint = trim((string)(getenv('TELEMETRY_ENDPOINT') ?: self::DEFAULT_ENDPOINT));
 		// Existing Docker and hosting configurations can still supply the old
 		// first-party URL. Do not reroute custom hosts, ports, or paths.
-		if ($endpoint === self::LEGACY_ENDPOINT)
-			$endpoint = self::DEFAULT_ENDPOINT;
-		$this->client = $client ?: new TelemetryClient($endpoint);
-		$this->attemptGate = $attemptGate ?: new TelemetryAttemptGate($db);
+		return $endpoint === self::LEGACY_ENDPOINT ? self::DEFAULT_ENDPOINT : $endpoint;
+	}
+
+	/**
+	 * Read only the current indication for the configurator. Never create an
+	 * identity, touch the reporting schedule, or trust an earlier confirmation.
+	 * @return array{0: 'unknown'|'active'|'inactive', 1: int}
+	 */
+	public static function ownershipStatus(array $config, string $domain, ?TelemetryClientInterface $client = null): array
+	{
+		$unknown = ['unknown', 0];
+		$id = $config['Telemetry_InstallationID'] ?? null;
+		$token = $config['Telemetry_Token'] ?? null;
+		if ($domain !== 'h-script.com' || self::endpoint($config) !== self::DEFAULT_ENDPOINT
+			|| !is_string($id) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/D', $id)
+			|| !is_string($token) || !preg_match('/^hsi_[a-f0-9]{64}$/D', $token))
+			return $unknown;
+		try
+		{
+			$client ??= new TelemetryClient(self::DEFAULT_ENDPOINT);
+			$result = $client->request('POST', 'domain-verification', [
+				'operation' => 'ownership_status', 'domain' => $domain, 'installation_id' => $id,
+			], $token);
+			$data = $result['data'] ?? null;
+			if (($result['ok'] ?? false) !== true || ($result['status'] ?? 0) !== 200
+				|| !is_array($data) || count($data) !== 2 || !is_int($data['until_ts'] ?? null))
+				return $unknown;
+			$until = $data['until_ts'];
+			$now = time();
+			if (($data['state'] ?? '') === 'active' && $until > $now
+				&& $until <= $now + DomainProofDocument::LIFETIME + DomainProofDocument::CLOCK_SKEW)
+				return ['active', $until];
+			return ($data['state'] ?? '') === 'inactive' && $until === 0 ? ['inactive', 0] : $unknown;
+		}
+		catch (Throwable)
+		{
+			return $unknown;
+		}
 	}
 
 	public function register(bool $manual = false): array
