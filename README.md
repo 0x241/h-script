@@ -1623,12 +1623,21 @@ evidence and signature bundles from the same GitHub release.
 ## Staging from GitHub Actions
 
 Merge the reviewed PR into protected `stage` after H-Script acceptance.
-Dispatch `checks.yml` on that branch once. Use the resulting run number
-and a trusted checkout on the operator machine. The workflow never receives
-host access, database passwords or recovery keys.
+Dispatch `checks.yml` on that branch once. Wait for H-Script acceptance.
+Copy the numeric run ID from the end of the checks URL
+(`/actions/runs/RUN_ID`). The display number after `#` is a separate value.
+Use a trusted checkout on the operator machine. The checks workflow never
+receives host access, database passwords or recovery keys.
+
+The push to protected `stage` also starts `stage-gate.yml`. Before deployment,
+verify that the checks and the gate refer to the same current commit. Once
+the checks pass, the designated reviewer approves the `stage` environment
+in **Review deployments** on the gate run. A new commit requires fresh
+checks and approval. The command below only verifies and fetches the
+artifact from the checks run. It cannot approve or deploy it.
 
 ```sh
-python3 -B .github/ci/stage.py RUN_NUMBER ./app.tar
+python3 -B .github/ci/stage.py RUN_ID ./app.tar
 ```
 
 This requires Python 3.10+ and authenticated GitHub CLI. The command checks

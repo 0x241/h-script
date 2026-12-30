@@ -71,7 +71,8 @@ foreach (['ru', 'en'] as $lang) {
         && View::chkFormCert($cert, 'login_ga_frm') && !View::chkFormCert($cert, 'login_ga_frm'), "Code certificate $lang");
     View::setError('GA_wrong', 'login_ga_frm', false);
     $retry = $twig->render('account/login/index.twig', ['login_ga_retry'=>true] + $second);
-    checkForm(str_contains($retry, $text['auth.error.ga_wrong']) && str_contains($retry, 'name="__Capt"'), "Retry $lang");
+    checkForm(str_contains($retry, $text['auth.error.ga_wrong']) && str_contains($retry, 'name="__Capt"')
+        && !str_contains($retry, $text['captcha.wrong']) && !str_contains($retry, $text['captcha.turnstile_wrong']), "Retry $lang");
     foreach ([1, 2] as $mode) {
         $retryContext = ['login_ga_retry'=>true] + $second;
         $retryContext['_cfg']['Account_LoginCaptcha'] = $mode;
@@ -138,5 +139,39 @@ foreach (['ru', 'en'] as $lang) {
         $open['_cfg']['Account_RegMode'] = '1';
         checkForm(str_contains($twig->render($template, $open), 'name="register_frm"'), "Open registration $lang $template");
     }
+}
+
+// Exercise the presentation layer with the local image fixture as inert challenge HTML.
+foreach (View::translationLanguages() as $lang) {
+    $_GS['lang'] = $lang;
+    $text = View::translationReadBundledFile($lang);
+    foreach (['captcha.wrong', 'captcha.turnstile_wrong', 'auth.error.ga_wrong', 'account.error.ga_wrong'] as $key) {
+        checkForm(!empty($text[$key]), "Missing $lang $key");
+    }
+    $context = ['_cfg'=>$_cfg, 'tpl_module'=>'account/login', 'current_lang'=>$lang, '_GET'=>[]];
+    foreach (['default'=>'captcha.wrong', 'turnstile'=>'captcha.turnstile_wrong',
+        ''=>'captcha.wrong', 'unknown'=>'captcha.wrong'] as $service => $key) {
+        $context['_cfg']['Captcha_Service'] = $service;
+        $other = $service === 'turnstile' ? 'captcha.wrong' : 'captcha.turnstile_wrong';
+        foreach ([
+            ['account/login/index.twig', 'login_frm', []],
+            ['account/login/box.twig', 'login_frm', []],
+            ['account/login/index.twig', 'login_ga_frm', ['login_ga'=>true, 'login_ga_retry'=>true]],
+            ['captcha.twig', 'edit_frm', ['form'=>'edit_frm', '__Capt'=>'fixture']],
+        ] as [$template, $form, $extra]) {
+            View::setError('captcha_wrong', $form, false);
+            $html = $twig->render($template, $extra + $context);
+            checkForm(substr_count($html, $text[$key]) === 1 && !str_contains($html, $text[$other])
+                && !str_contains($html, $text['auth.error.ga_wrong']), "CAPTCHA feedback $lang $service $form $template");
+        }
+    }
+    $context['_cfg']['Captcha_Service'] = 'turnstile';
+    $_cfg['Translations_' . $lang] = json_encode(['captcha.turnstile_wrong'=>'Check <fixture>', 'captcha.wrong'=>'Old text']);
+    View::translationClearCache();
+    View::setError('captcha_wrong', 'login_frm', false);
+    $html = $twig->render('account/login/index.twig', $context);
+    checkForm(str_contains($html, 'Check &lt;fixture&gt;') && !str_contains($html, 'Old text'), "CAPTCHA override $lang");
+    unset($_cfg['Translations_' . $lang]);
+    View::translationClearCache();
 }
 echo "Account form checks passed.\n";

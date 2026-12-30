@@ -1,10 +1,12 @@
 
 {% if not isset(class) %}{% set class = '' %}{% endif %}
-{% set captcha_error_text = formErrorText(form, {'captcha_wrong': 'неверный код'}, true) %}
+{% set captcha_error_text = formErrorText(form, {
+	'captcha_wrong': (_cfg.Captcha_Service ?? 'turnstile') == 'turnstile' ? _t({"key": 'captcha.turnstile_wrong'}) : _t({"key": 'captcha.wrong'})
+}, true) %}
 {% set error_text = '' %}
 {% set error_class = '' %}
 {% if captcha_error_text %}
-	{% set error_text = '<span class="err"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ' ~ captcha_error_text ~ '</span>' %}
+	{% set error_text %}<span class="err"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{ captcha_error_text }}</span>{% endset %}
 	{% set error_class = ' error' %}
 {% endif %}
 {% if class %}

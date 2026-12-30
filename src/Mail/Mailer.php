@@ -20,6 +20,10 @@ final class Mailer
 		return self::$lastError;
 	}
 
+	/**
+	 * Queue a message. A positive result means the job was accepted.
+	 * The legacy $from field carries the optional Reply-To address.
+	 */
 	public static function send(
 		string $to,
 		string $subject,
@@ -55,6 +59,10 @@ final class Mailer
 		}
 	}
 
+	/**
+	 * Submit via SMTP or the local mail transport using the configured sender.
+	 * A different valid $from sets Reply-To only.
+	 */
 	public static function sendNow(
 		string $to,
 		string $subject,
@@ -116,6 +124,10 @@ final class Mailer
 		}
 	}
 
+	/**
+	 * Send via the local mail transport using the configured envelope sender.
+	 * A different valid $from sets Reply-To only.
+	 */
 	public static function sendNative(
 		string $to,
 		string $subject,
