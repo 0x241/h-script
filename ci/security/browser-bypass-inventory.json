@@ -260,14 +260,14 @@
     },
     {
         "path": "tpl/external/auth.captcha.twig",
-        "line": 12,
+        "line": 14,
         "kind": "twig_raw",
         "count": 1,
         "sha256": "07d639cf89cd2b698ef1f6fb9a3c392d5239faf3754457e96210f09d878159d2"
     },
     {
         "path": "tpl/external/auth.captcha.twig",
-        "line": 16,
+        "line": 18,
         "kind": "twig_raw",
         "count": 1,
         "sha256": "7023138336da22f7f37085fe77319217c37b8048180e372f655e7c3383737d98"

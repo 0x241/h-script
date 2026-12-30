@@ -12,9 +12,11 @@ Database schemas have their own version numbers.
 ## [Unreleased]
 
 - Show the two-factor code form on a separate step after password verification.
+- Distinguish Cloudflare verification, image codes and authenticator codes in
+  translated form messages.
 
-Staged changes from [PR #18](https://github.com/0x241/h-script/pull/18).
-Deployment is unverified.
+Changes from [PR #18](https://github.com/0x241/h-script/pull/18) reached the
+demo in [PR #19](https://github.com/0x241/h-script/pull/19) on 2026-12-30.
 
 - Preserve configured TOTP during email changes and account recovery.
 - Bind each confirmation to the corresponding account and operation.

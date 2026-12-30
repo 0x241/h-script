@@ -973,6 +973,11 @@ public static function loadText($section, $file = "texts", $lang = "")
     fclose($h);
     return $res;
 }
+/**
+ * Render the localized template and enqueue it for the specified recipient.
+ * The template scope selects the content. The transport uses the configured sender.
+ * A successful return records queue acceptance only.
+ */
 public static function sendMailToUser($mail, $section, $consts = [], $lang = "", $scope = "user")
 {
     if (!validMail($mail) || !$section) {
