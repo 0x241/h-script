@@ -13,15 +13,21 @@ if (!$db->open(getenv('DB_HOST'), getenv('DB_NAME'), getenv('DB_USER'), getenv('
 foreach (array('Account' => array('LoginCaptcha' => 0), 'Sec' => array('BFC' => 3, 'IP' => 0), 'API' => array('Enabled' => 1), 'Sys' => array('NeedReConfig' => 0, 'AdminMail' => '')) as $module => $properties)
 	foreach ($properties as $property => $value) $db->replace('Cfg', array('Module' => $module, 'Prop' => $property, 'Val' => $value));
 $db->query("UPDATE AddInfo JOIN Users ON auID=uID SET aIPSec=0 WHERE uLogin='admin'");
-foreach (array('phase4-user' => array(1, 1), 'phase4-peer' => array(1, 1), 'phase4-manager' => array(10, 1), 'phase4-manager-peer' => array(10, 1), 'phase4-admin' => array(90, 1), 'phase4-owner' => array(99, 1), 'phase4-disabled' => array(1, 0)) as $login => $roleAndState)
-	$db->insert('Users', array(
+foreach (array('phase4-user' => array(1, 1), 'phase4-peer' => array(1, 1), 'phase4-manager' => array(10, 1), 'phase4-owner-ru' => array(99, 1), 'phase4-admin' => array(90, 1), 'phase4-owner' => array(99, 1), 'phase4-disabled' => array(1, 0)) as $login => $roleAndState)
+{
+	$uid = $db->insert('Users', array(
 		'uLogin' => $login,
 		'uMail' => $login . '@fixture.invalid',
 		'uPass' => hashPassword('synthetic-phase4-password'),
 		'uLevel' => $roleAndState[0],
 		'uState' => $roleAndState[1],
-		'uLang' => 'en',
+		'uLang' => $login === 'phase4-owner-ru' ? 'ru' : 'en',
 	));
+	// Simulate an upgrade with two retired shortcuts and a valid saved pin.
+	if ($login === 'phase4-owner-ru')
+		$db->insert('AddInfo', ['auID' => $uid, 'aName' => $login, 'aIPSec' => 0, 'aTZ' => 0, 'aNeedReConfig' => 0,
+			'aMenuPins' => json_encode(['admin'=>['hsid/admin', 'system/admin/setup_collector', 'account/admin/setup']], JSON_THROW_ON_ERROR)]);
+}
 foreach (['image-user' => 1, 'image-editor' => 90, 'image-owner' => 99] as $login => $level)
 {
 	$uid = $db->insert('Users', [
@@ -31,7 +37,7 @@ foreach (['image-user' => 1, 'image-editor' => 90, 'image-owner' => 99] as $logi
 	$db->insert('AddInfo', ['auID' => $uid, 'aName' => $login, 'aIPSec' => 0, 'aTZ' => 0, 'aNeedReConfig' => 0]);
 }
 file_put_contents(dirname(__DIR__, 2) . '/upload/fixture.txt', 'Private fixture text');
-// Verify the existing global ingestion switch through the real HTTP endpoints.
+// Old deployment flags must never bring the retired endpoints or service token panel back.
 file_put_contents(dirname(__DIR__, 2) . '/_config.local.php', "<?php \$_cfg['telemetry_collector_enabled']='1'; \$_cfg['telemetry_collector_domain']='fixture.invalid'; \$_cfg['telemetry_ingestion_enabled']='0';");
 // Real files prove server denial, not just a missing-file response.
 foreach (array('sql', 'sql.gz', 'json', 'txt', 'css', 'php') as $suffix)

@@ -77,7 +77,7 @@ final class UpdateHealthChecker
 			&& isset($routes['oncron']['telemetry']);
 		$checks['http_routes'] = true;
 		foreach (array('account/login' => 'login', 'api/v1/balance' => 'api/v1/balance', 'api/v1/user' => 'api/v1/user',
-			'api/v1/operations' => 'api/v1/operations', 'api/v1/installations/register' => 'api/v1/installations/register') as $route => $module)
+			'api/v1/operations' => 'api/v1/operations', 'api/v1/installations/domain-proof' => 'api/v1/installations/domain-proof') as $route => $module)
 			$checks['http_routes'] = $checks['http_routes'] && ($routes['rwlinks'][$route][0] ?? null) === $module
 				&& is_readable($this->projectRoot . '/module/' . $route . '/index.php');
 		return $checks;

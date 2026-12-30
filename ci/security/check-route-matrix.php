@@ -46,8 +46,6 @@ foreach ($cases as $route => [$level, $kind])
 }
 foreach (array('deposit', 'withdraw') as $action)
 	$contracts['api/v1/' . $action] = array('GET read, POST mutation', 'bearer', null, $action, 'route_mutations_http');
-foreach (array('register', 'report', 'domain-verification') as $action)
-	$contracts['api/v1/installations/' . $action] = array('POST', 'installation-token', null, $action, 'route_mutations_http');
 $contracts['balance/status'] = array('GET or POST callback', 'gateway-verification', null, 'gateway', 'gateway_callback_policy');
 $contracts['cron'] = array('POST', 'cron-secret', null, 'cron', 'cron_authentication');
 $contracts['hsid'] = array('GET read, POST mutation', 'cookie-or-public', null, 'session', 'hsid_client');
@@ -71,7 +69,7 @@ if (array_diff($expected, array_keys($rows)) || array_diff(array_keys($rows + $c
 // Keep read-only exceptions explicit. A new registry entry always needs review,
 // even if its initial matrix row claims GET only.
 $reads = explode(' ', 'index contact sitemap robots ajax api/v1/balance api/v1/operations api/v1/user '
-	. 'api/v1/installations/domain-proof api/v1/installations/public-stats api/v1/installations/stats '
+	. 'api/v1/installations/domain-proof '
 	. 'news news/show account/admin/ip_stat account/admin/ip balance balance/admin/currs refsys '
 	. 'depo depo/admin/plans depo/top depo/topin depo/lastin depo/lastout depo/calc faq message udp/intro udp/rules captcha');
 $browserRunner = file_get_contents($root . '/tests/update_isolated.sh');
@@ -151,7 +149,6 @@ foreach ($rows as $route => $row)
 			'oauth' => 'OAuthState::consume(', 'cron' => 'CronAuthentication::authorized(',
 			'hsid-state' => 'hsIdConsumeState(', 'hsid-open' => 'hsIdPairReturn(',
 			'deposit', 'withdraw' => $control . ':write', 'gateway' => '->handleCallback(',
-			'register', 'report', 'domain-verification' => 'telemetryApiBearer(',
 		};
 		if (!str_contains($source, $guard)) throw new RuntimeException("Missing $control guard: $route");
 	}

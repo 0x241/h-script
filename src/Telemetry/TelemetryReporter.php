@@ -15,7 +15,9 @@ use Throwable;
  */
 final class TelemetryReporter
 {
-	private const DEFAULT_ENDPOINT = 'https://h-script.com/api/v1/installations';
+	private const SCHEMA_VERSION = 2;
+	private const DEFAULT_ENDPOINT = 'https://hub.h-script.com/api/v1/installations';
+	private const LEGACY_ENDPOINT = 'https://h-script.com/api/v1/installations';
 
 	private Connection $db;
 	private array $config;
@@ -41,6 +43,10 @@ final class TelemetryReporter
 		$endpoint = trim((string)($config['telemetry_endpoint'] ?? ''));
 		if ($endpoint === '')
 			$endpoint = trim((string)(getenv('TELEMETRY_ENDPOINT') ?: self::DEFAULT_ENDPOINT));
+		// Existing Docker and hosting configurations can still supply the old
+		// first-party URL. Do not reroute custom hosts, ports, or paths.
+		if ($endpoint === self::LEGACY_ENDPOINT)
+			$endpoint = self::DEFAULT_ENDPOINT;
 		$this->client = $client ?: new TelemetryClient($endpoint);
 		$this->attemptGate = $attemptGate ?: new TelemetryAttemptGate($db);
 	}
@@ -71,7 +77,7 @@ final class TelemetryReporter
 		{
 			$identity = $this->ensureIdentity();
 			$result = $this->client->request('POST', 'register', array(
-				'schema_version' => TelemetryPayloadValidator::SCHEMA_VERSION,
+				'schema_version' => self::SCHEMA_VERSION,
 				'installation_id' => $identity['id'],
 				'domain' => $this->domain,
 				'version' => Application::version(),
@@ -198,7 +204,7 @@ final class TelemetryReporter
 			if (!empty($result['ok']) && ($data['state'] ?? '') === 'challenge'
 				&& is_string($data['nonce'] ?? null) && preg_match('/^[a-f0-9]{64}$/', $data['nonce'])
 				&& (int)($data['expires_at'] ?? 0) > $now
-				&& (int)$data['expires_at'] <= time() + DomainProofService::CHALLENGE_LIFETIME + DomainProofDocument::CLOCK_SKEW)
+				&& (int)$data['expires_at'] <= time() + DomainProofDocument::CHALLENGE_LIFETIME + DomainProofDocument::CLOCK_SKEW)
 			{
 				$this->writeConfig('DomainProof', json_encode(array(
 					'installation_id' => $identity['id'], 'domain' => $this->domain,
@@ -211,7 +217,7 @@ final class TelemetryReporter
 			}
 			$verified = !empty($result['ok']) && ($data['state'] ?? '') === 'verified'
 				&& (int)($data['verified_until'] ?? 0) > $now
-				&& (int)$data['verified_until'] <= time() + DomainProofService::LIFETIME + DomainProofDocument::CLOCK_SKEW;
+				&& (int)$data['verified_until'] <= time() + DomainProofDocument::LIFETIME + DomainProofDocument::CLOCK_SKEW;
 			if ($verified)
 			{
 				$this->writeConfig('DomainVerifiedUntil', (int)$data['verified_until']);
@@ -245,7 +251,7 @@ final class TelemetryReporter
 		}
 
 		$payload = array(
-			'schema_version' => TelemetryPayloadValidator::SCHEMA_VERSION,
+			'schema_version' => self::SCHEMA_VERSION,
 			'installation_id' => $identity['id'],
 			'domain' => $this->domain,
 			'version' => Application::version(),

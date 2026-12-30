@@ -43,9 +43,6 @@
 {% set account_form_error = formErrorText(account_form_name) %}
 {% set account_tab = _GET.tab|default('general') %}
 {% set account_tabs = ['general', 'auth', 'security', 'api'] %}
-{% if account_service_token_enabled %}
-	{% set account_tabs = account_tabs|merge(['service']) %}
-{% endif %}
 {% if not in_array(account_tab, account_tabs) %}
 	{% set account_tab = 'general' %}
 {% endif %}
@@ -145,16 +142,10 @@
 					<i class="fa-solid fa-code w-5 text-center" aria-hidden="true"></i>
 					{{ _t({"key": 'account.nav.api', "default": 'API-доступ'}) }}
 				</a>
-				{% if account_service_token_enabled %}
-					<a href="{{ account_tab_url }}?tab=service" hx-get="{{ account_tab_url }}?tab=service" hx-target="#account-settings-shell" hx-select="#account-settings-shell" hx-swap="outerHTML" hx-push-url="true" class="flex items-center gap-3 rounded-xl px-4 py-3 text-left font-bold transition-all {% if account_tab == 'service' %}{{ account_nav_active }}{% else %}{{ account_nav_idle }}{% endif %}">
-						<i class="fa-solid fa-satellite-dish w-5 text-center" aria-hidden="true"></i>
-						{{ _t({"key": 'account.nav.service_token', "default": 'Сервисный токен'}) }}
-					</a>
-				{% endif %}
 			</nav>
 		</div>
 
-		<form method="post" action="{{ _selfLink }}" name="{{ account_form_name }}" class="{% if account_tab in ['api', 'service'] %}hidden {% endif %}flex-1 space-y-6">
+		<form method="post" action="{{ _selfLink }}" name="{{ account_form_name }}" class="{% if account_tab == 'api' %}hidden {% endif %}flex-1 space-y-6">
 			{{ _getFormSecurity({"form": account_form_name}) }}
 			<input name="aNeedReConfig" value="0" type="hidden">
 			<input name="aSessIP" value="0" type="hidden">
@@ -408,9 +399,6 @@
 		</form>
 		{% if account_tab == 'api' %}
 			{% include "account/_api_access.twig" %}
-		{% endif %}
-		{% if account_tab == 'service' and account_service_token_enabled %}
-			{% include "account/_service_token_access.twig" %}
 		{% endif %}
 	</div>
 </div>

@@ -58,21 +58,6 @@
       "auth": "Bearer for active token owner, withdraw:write or wildcard",
       "replay": "Required Idempotency-Key scoped to owner and rest:withdraw, normalized payload conflict 409."
     },
-    "register": {
-      "reason": "Collector bootstrap without browser session",
-      "auth": "Collector, ingestion and schema gates, installation bearer bound on first registration",
-      "replay": "Same identity and token can register again, identity or token conflicts 409."
-    },
-    "report": {
-      "reason": "Collector ingestion",
-      "auth": "Collector gates and registered installation bearer, registered domain",
-      "replay": "Same report may repeat, older or conflicting report 409."
-    },
-    "domain-verification": {
-      "reason": "Installation domain challenge",
-      "auth": "Collector gates, installation bearer, matching registered domain and proof for verification",
-      "replay": "Expiring single-use challenge, existing verification can be returned."
-    },
     "gateway": {
       "reason": "Provider callback without browser session",
       "auth": "Provider verification or server confirmation with operation and currency binding, independent of cookies. Paykassa also requires IP policy. See tests/fixtures/gateway_contract_profiles.json.",
@@ -106,7 +91,6 @@
     "install": "populated DB redirects before CSRF, invalid form 200, method 405",
     "security": "HTML redirect or JSON 409 on failure, method 405",
     "rest": "JSON 200 read, 201 created or withdrawal 202 pending, 400 invalid key, 401 bearer, 403 scope, 405 method, 409 conflict, 422 input",
-    "ingestion": "JSON 200/201, 404 collector off, 503 disabled, 405 method, 401 bearer, 409 conflict, 422 invalid input",
     "financial-receipt": "HTML or redirect, token 403, key 400, conflict 409, validation 422, receipt 204/404",
     "config-login": "HTML 200 invalid credentials, redirect for CSRF or success, method 405",
     "oauth": "Redirect if unavailable or starting authorization, bad state 403, bad code 400",
@@ -131,19 +115,13 @@
     {"route": "api/v1/withdraw","method": "GET read, POST mutation","auth": "bearer","min_level": null,"ownership": "token-owner","demo": "no extra route restriction","csrf": "withdraw","response": "rest","suite": "route_mutations_http"},
     {"route": "api/v1/operations","method": "GET","auth": "bearer","min_level": null,"ownership": "token-owner","demo": "read-only","csrf": "none","response": "JSON 2xx or 4xx"},
     {"route": "api/v1/user","method": "GET","auth": "bearer","min_level": null,"ownership": "token-owner","demo": "read-only","csrf": "none","response": "JSON 2xx or 4xx"},
-    {"route": "api/v1/installations/register","method": "POST","auth": "installation-token","min_level": null,"ownership": "installation","demo": "collector and ingestion gates independent of site demo","csrf": "register","response": "ingestion","suite": "route_mutations_http"},
-    {"route": "api/v1/installations/report","method": "POST","auth": "installation-token","min_level": null,"ownership": "installation","demo": "collector and ingestion gates independent of site demo","csrf": "report","response": "ingestion","suite": "route_mutations_http"},
-    {"route": "api/v1/installations/domain-verification","method": "POST","auth": "installation-token","min_level": null,"ownership": "installation","demo": "collector and ingestion gates independent of site demo","csrf": "domain-verification","response": "ingestion","suite": "route_mutations_http"},
     {"route": "api/v1/installations/domain-proof","method": "GET","auth": "public","min_level": null,"ownership": "none","demo": "read-only","csrf": "none","response": "JSON 2xx or 4xx"},
-    {"route": "api/v1/installations/public-stats","method": "GET","auth": "public","min_level": null,"ownership": "none","demo": "read-only","csrf": "none","response": "JSON 2xx or 4xx"},
-    {"route": "api/v1/installations/stats","method": "GET","auth": "service-token","min_level": null,"ownership": "installation","demo": "read-only","csrf": "none","response": "JSON 2xx or 4xx"},
     {"route": "admin","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "own admin pins","demo": "no extra route restriction","csrf": "session","response": "pins","suite": "route_mutations_http"},
     {"route": "system/admin/setup_main","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "owner-only","csrf": "form","response": "form","suite": "route_mutations_http"},
     {"route": "system/admin/setup_sec","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "owner-only","csrf": "form","response": "form","suite": "route_mutations_http"},
     {"route": "system/admin/setup_ui","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "owner-only","csrf": "form","response": "form","suite": "route_mutations_http"},
     {"route": "system/admin/setup_mail","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "owner-only","csrf": "form","response": "form","suite": "route_mutations_http"},
     {"route": "system/admin/setup_api","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "owner-only before certificate, redirect","csrf": "form","response": "form","suite": "route_mutations_http"},
-    {"route": "system/admin/setup_collector","method": "GET read, POST mutation","auth": "cookie","min_level": 99,"ownership": "configured collector domain and ready schema","demo": "no extra route restriction","csrf": "form","response": "form","suite": "route_mutations_http"},
     {"route": "translations/admin","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "owner-only","csrf": "form","response": "form","suite": "route_mutations_http"},
     {"route": "cron","method": "POST","auth": "cron-secret","min_level": null,"ownership": "scheduled-lock","demo": "no extra route restriction","csrf": "cron","response": "cron","suite": "cron_authentication"},
     {"route": "cron/admin/setup","method": "GET read, POST mutation","auth": "cookie","min_level": 90,"ownership": "administrator","demo": "owner-only","csrf": "form","response": "form","suite": "route_mutations_http"},

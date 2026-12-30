@@ -1,8 +1,6 @@
 <?php
 
 use HScript\Http\ApiTokenRepository;
-use HScript\Telemetry\CollectorMode;
-use HScript\Telemetry\TelemetryServiceTokenRepository;
 use HScript\Util\StringHelper;
 use HScript\Security\FailedLoginPolicy;
 use HScript\Observability\StructuredLogger;
@@ -53,100 +51,6 @@ $apiParseExpiration = static function ($value, bool $mustBeFuture = false) use (
 		throw new InvalidArgumentException($accountTranslate('account.api.error.date_future', 'Дата окончания нового токена должна быть в будущем'));
 	return $timestamp;
 };
-
-$serviceTokenSelfService = CollectorMode::enabled(
-	$_cfg,
-	(string)($_GS['domain'] ?? '')
-) && (int)$_user['uLevel'] === TelemetryServiceTokenRepository::ISSUER_LEVEL;
-$serviceTokenRedirect = static function (): void {
-	goToURL(moduleToLink('account') . '?tab=service');
-};
-$serviceTokenSetFlash = static function (string $type, string $message, string $secret = ''): void {
-	$_SESSION['_account_service_token_flash'] = array(
-		'type' => $type,
-		'message' => $message,
-		'secret' => $secret,
-	);
-};
-
-$serviceTokenAction = '';
-if (isset_IN('account_service_token_create_btncreate'))
-	$serviceTokenAction = 'create';
-elseif (isset_IN('account_service_token_manage_btnreissue'))
-	$serviceTokenAction = 'reissue';
-elseif (isset_IN('account_service_token_manage_btnrevoke'))
-	$serviceTokenAction = 'revoke';
-
-if ($serviceTokenAction !== '')
-{
-	try
-	{
-		if (!$serviceTokenSelfService)
-			throw new InvalidArgumentException($accountTranslate('account.service_token.error.unavailable', 'Самостоятельный выпуск сервисного токена недоступен'));
-		$form = $serviceTokenAction === 'create'
-			? 'account_service_token_create'
-			: 'account_service_token_manage';
-		View::checkFormSecurity($form);
-		if (!empty($_GS['demo']) && (int)_uid() <= 3)
-			throw new InvalidArgumentException($accountTranslate('account.service_token.error.demo', 'Изменения сервисного токена недоступны в демонстрационном режиме'));
-
-		$serviceTokenRepository = new TelemetryServiceTokenRepository($db);
-		if ($serviceTokenAction === 'create')
-		{
-			$result = $serviceTokenRepository->issue(
-				(int)_uid(),
-				(string)_IN('name'),
-				$apiParseExpiration(_IN('expires_at'), true)
-			);
-			$serviceTokenSetFlash(
-				'success',
-				$accountTranslate('account.service_token.flash.created', 'Сервисный токен создан. Скопируйте секрет сейчас: повторно он показан не будет.'),
-				$result['token']
-			);
-		}
-		elseif ($serviceTokenAction === 'reissue')
-		{
-			$tokenId = (int)_IN('account_service_token_manage_btnreissue');
-			$tokens = (array)_IN('tokens');
-			$token = isset($tokens[$tokenId]) && is_array($tokens[$tokenId])
-				? $tokens[$tokenId]
-				: array();
-			$result = $serviceTokenRepository->reissue(
-				$tokenId,
-				(int)_uid(),
-				(string)($token['name'] ?? ''),
-				$apiParseExpiration($token['expires_at'] ?? '', true)
-			);
-			$serviceTokenSetFlash(
-				'success',
-				$accountTranslate('account.service_token.flash.reissued', 'Сервисный токен перевыпущен, предыдущий секрет отозван.'),
-				$result['token']
-			);
-		}
-		else
-		{
-			$tokenId = (int)_IN('account_service_token_manage_btnrevoke');
-			if (!$serviceTokenRepository->revoke($tokenId, (int)_uid()))
-				throw new InvalidArgumentException($accountTranslate('account.service_token.error.not_found', 'Сервисный токен не найден'));
-			$serviceTokenSetFlash('success', $accountTranslate('account.service_token.flash.revoked', 'Сервисный токен отозван без возможности восстановления'));
-		}
-	}
-	catch (InvalidArgumentException $e)
-	{
-		$messages = array(
-			'Collector account not found' => $accountTranslate('account.service_token.error.collector_not_found', 'Аккаунт сборщика не найден или отключён'),
-			'Service token not found' => $accountTranslate('account.service_token.error.not_found', 'Сервисный токен не найден'),
-			'Token name must contain 1 to 100 characters' => $accountTranslate('account.api.error.name_length', 'Название токена должно содержать от 1 до 100 символов'),
-		);
-		$serviceTokenSetFlash('error', $messages[$e->getMessage()] ?? $e->getMessage());
-	}
-	catch (Throwable $e)
-	{
-		error_log('Account service token action failed: ' . $e->getMessage());
-		$serviceTokenSetFlash('error', $accountTranslate('account.service_token.error.failed', 'Операцию с сервисным токеном выполнить не удалось'));
-	}
-	$serviceTokenRedirect();
-}
 
 $apiAction = '';
 if (isset_IN('account_api_create_btncreate'))
@@ -385,41 +289,6 @@ View::setPage('account_api_tokens', $apiTokens);
 View::setPage('account_api_token_counts', $apiTokenCounts);
 View::setPage('account_api_flash', $apiFlash);
 View::setPage('account_api_base_url', getRootURL(!empty($_GS['https'])) . 'api/v1');
-
-$serviceTokens = array();
-$serviceTokenFlash = array();
-if ($serviceTokenSelfService)
-{
-	$serviceTokens = (new TelemetryServiceTokenRepository($db))->listForUser((int)_uid());
-	foreach ($serviceTokens as &$serviceToken)
-	{
-		$serviceToken['ExpiresInput'] = (int)$serviceToken['tstExpiresAt'] > 0
-			? gmdate('Y-m-d\TH:i', (int)$serviceToken['tstExpiresAt'])
-			: '';
-		$serviceToken['CreatedText'] = gmdate('d.m.Y H:i', (int)$serviceToken['tstCreatedAt']) . ' UTC';
-		$serviceToken['ExpiresText'] = (int)$serviceToken['tstExpiresAt'] > 0
-			? gmdate('d.m.Y H:i', (int)$serviceToken['tstExpiresAt']) . ' UTC'
-			: $accountTranslate('account.api.no_expiration', 'Без срока');
-		$serviceToken['LastUsedText'] = (int)$serviceToken['tstLastUsedAt'] > 0
-			? gmdate('d.m.Y H:i', (int)$serviceToken['tstLastUsedAt']) . ' UTC'
-			: $accountTranslate('account.api.never_used', 'Не использовался');
-		$serviceToken['Expired'] = (int)$serviceToken['tstExpiresAt'] > 0
-			&& (int)$serviceToken['tstExpiresAt'] <= time();
-	}
-	unset($serviceToken);
-	$serviceTokenFlash = isset($_SESSION['_account_service_token_flash'])
-		&& is_array($_SESSION['_account_service_token_flash'])
-		? $_SESSION['_account_service_token_flash']
-		: array();
-	unset($_SESSION['_account_service_token_flash']);
-}
-View::setPage('account_service_token_enabled', $serviceTokenSelfService);
-View::setPage('account_service_tokens', $serviceTokens);
-View::setPage('account_service_token_flash', $serviceTokenFlash);
-View::setPage(
-	'account_service_stats_url',
-	getRootURL(!empty($_GS['https'])) . 'api/v1/installations/stats'
-);
 
 if (!$_user['aGA'])
 {

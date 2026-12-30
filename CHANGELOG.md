@@ -11,6 +11,10 @@ Database schemas have their own version numbers.
 
 ## [Unreleased]
 
+- Keep H-Script ID in account settings and outbound reporting in the configurator.
+- Route default registration and reporting to Hub. Remove the private registry,
+  receiver and statistics token management from the client distribution.
+
 - Add optional H-Script ID sign-in and site pairing in account settings for administrators at level 99.
 - Move installation reporting and the existing statistics preference to Hub in the configurator.
 

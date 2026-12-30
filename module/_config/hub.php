@@ -36,6 +36,11 @@ if ($method === 'POST')
 	elseif (($_POST['telemetry_send_btnsend'] ?? null) === '1'
 		&& !array_diff(array_keys($_POST), ['csrf', 'telemetry_send_btnsend']))
 		$action = 'send';
+	elseif (($_POST['hub_owner'] ?? null) === '1'
+		&& !array_diff(array_keys($_POST), ['csrf', 'hub_owner', 'challenge'])
+		&& is_string($_POST['challenge'] ?? null)
+		&& preg_match('/^[0-9a-f]{32}$/D', $_POST['challenge']))
+		$action = 'ownership';
 	else
 	{
 		http_response_code(400);
@@ -78,6 +83,22 @@ if ($demo && $action === 'save')
 	exit;
 }
 
+// Prove control of the configured site without exposing the installation key.
+$canConfirm = $domain === 'h-script.com' && ($_SERVER['HTTP_HOST'] ?? '') === $domain
+	&& hsIsHttpsRequest() && !empty($_cfg['Telemetry_InstallationID']) && !empty($_cfg['Telemetry_Token']);
+$ownershipResponse = null;
+if ($action === 'ownership')
+{
+	if (!$canConfirm)
+	{
+		http_response_code(403);
+		exit;
+	}
+	$ownershipResponse = substr(hash_hmac('sha256',
+		'hs-owner-v1:hub.h-script.com:' . $domain . ':' . $_cfg['Telemetry_InstallationID'] . ':' . $_POST['challenge'],
+		hash('sha256', $_cfg['Telemetry_Token'])), 0, 32);
+	$action = null;
+}
 if ($action !== null)
 {
 	$ok = false;
@@ -241,5 +262,21 @@ include __DIR__ . '/_header.php';
 			</details>
 		</div>
 	</section>
+	<?php if ($canConfirm): ?>
+	<section class="hh-box" aria-labelledby="hh-proof">
+		<h2 id="hh-proof"><?= $label('owner_title') ?></h2>
+		<p><?= $label('owner_note') ?></p>
+		<form method="post" action="?hub" hx-boost="false" autocomplete="off">
+			<input type="hidden" name="csrf" value="<?= $csrf ?>">
+			<label><?= $label('owner_challenge') ?>
+				<input name="challenge" required maxlength="32" pattern="[a-f0-9]{32}" spellcheck="false">
+			</label>
+			<button class="hh-button hh-main" type="submit" name="hub_owner" value="1"><?= $label('owner_generate') ?></button>
+		</form>
+		<?php if ($ownershipResponse !== null): ?>
+		<p><?= $label('owner_result') ?> <code><?= $escape($ownershipResponse) ?></code></p>
+		<?php endif ?>
+	</section>
+	<?php endif ?>
 </div>
 <?php include __DIR__ . '/_footer.php'; ?>

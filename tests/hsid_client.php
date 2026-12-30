@@ -54,7 +54,12 @@ try {
     $check(empty($view['hsid_admin']) && empty($view['hsid_register'])
         && empty($view['hsid_login']) && empty($view['hsid_profile']) && empty($view['hsid_cabinet']),
         'Unconfigured client must not replace native controls');
-    $check($_rwlinks['hsid/admin']['admin_level'] === 99, 'Administrator menu');
+    $adminRoute = $_rwlinks['hsid/admin'];
+    $check($adminRoute[0] === 'admin/hsid' && $adminRoute['admin_level'] === 99 &&
+        $adminRoute['audience'] === 'authenticated', 'Keep the protected pairing and save handler');
+    $check(str_ends_with($adminRoute['admin'], '/-') &&
+        HSID_SETTINGS === '/'.$_rwlinks['account/admin/setup'][0].'#hsid-settings',
+        'ID belongs to account settings without a separate menu item or pin');
     $reject('hsIdPairBrowser', 'Role 90');
     $_user['uLevel'] = 99;
     $_SESSION['_impersonator_uid'] = 3;
