@@ -77,8 +77,9 @@ if ($cfgMessage = getMsg())
 		<link rel="stylesheet" href="static/lib/fontawesome/6.5.1/css/all.min.css">
 		<link rel="stylesheet" type="text/css" href="static/css/app.css?v=tailwind-20261022-provider-width1">
 		<link rel="stylesheet" href="static/css/htmx-indicator.css?v=20260929-csp1">
-		<?php if ($cfgLogged) { ?><link rel="stylesheet" href="static/css/configurator-hub.css?v=1"><?php } ?>
+		<?php if ($cfgLogged) { ?><link rel="stylesheet" href="static/css/configurator-hub.css?v=3"><?php } ?>
 		<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false}'>
+		<?php if ($cfgLogged) { ?><script src="static/js/configurator-hub.js?v=2" defer></script><?php } ?>
 		<script src="static/js/htmx.min.js"></script>
 		<script src="static/js/app.js?v=20261017-provider-ux1" defer></script>
 	</head>
