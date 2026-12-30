@@ -1,7 +1,7 @@
 
 <div class="hs-captcha-field w-full">
 	{% if _cfg.Sec_Captcha == 1 %}
-		<label class="descr_req mb-2 block" for="{{ form }}_capt">Код с картинки{{ star }}</label>
+		<label class="descr_req mb-2 block" for="{{ form }}_capt">{{ _t({"key": 'captcha.default.label'}) }}{{ star }}</label>
 	{% endif %}
 	{{ error_text }}
 	<div class="hs-captcha-line">
