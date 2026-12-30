@@ -44,12 +44,12 @@ try
 	$cache = HScript\Cache\RedisCache::fromEnvironment();
 	$cacheVersion = (int)$cache->get('catalog:config:version', static fn(): int => 0, 0);
 	foreach (array('vendor','resources','backup','module/_config','module/admin','module/cron','module/account/login','module/api/v1/balance',
-		'module/api/v1/user','module/api/v1/operations','module/api/v1/installations/register','migrations/versioned','upload') as $path)
+		'module/api/v1/user','module/api/v1/operations','module/api/v1/installations/domain-proof','migrations/versioned','upload') as $path)
 		mkdir($target . '/' . $path, 0700, true);
 	file_put_contents($target . '/vendor/autoload.php', '<?php throw new RuntimeException("Old autoloader must not run");');
 	file_put_contents($target . '/module/_config/pass', 'synthetic-fixture-configurator');
 	foreach (array('module/admin/onstart.php','module/cron/index.php','module/account/login/index.php','module/api/v1/balance/index.php',
-		'module/api/v1/user/index.php','module/api/v1/operations/index.php','module/api/v1/installations/register/index.php') as $path)
+		'module/api/v1/user/index.php','module/api/v1/operations/index.php','module/api/v1/installations/domain-proof/index.php') as $path)
 		file_put_contents($target . '/' . $path, '<?php');
 	copy($engine . '/module/_config.php', $target . '/module/_config.php');
 	$config = array('db_credentials_env' => 1, 'db_host' => getenv('DB_HOST'), 'db_name' => getenv('DB_NAME'));

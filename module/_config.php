@@ -17,12 +17,7 @@ $_rwlinks = array(
 	'api/v1/withdraw' => array('api/v1/withdraw', 'audience' => 'technical callback'),
 	'api/v1/operations' => array('api/v1/operations', 'audience' => 'technical callback'),
 	'api/v1/user' => array('api/v1/user', 'audience' => 'technical callback'),
-	'api/v1/installations/register' => array('api/v1/installations/register', 'audience' => 'technical callback'),
-	'api/v1/installations/report' => array('api/v1/installations/report', 'audience' => 'technical callback'),
-	'api/v1/installations/domain-verification' => array('api/v1/installations/domain-verification', 'audience' => 'technical callback'),
 	'api/v1/installations/domain-proof' => array('api/v1/installations/domain-proof', 'audience' => 'technical callback'),
-	'api/v1/installations/public-stats' => array('api/v1/installations/public-stats', 'audience' => 'technical callback'),
-	'api/v1/installations/stats' => array('api/v1/installations/stats', 'audience' => 'technical callback'),
 
 	// Admin panel
 	
@@ -35,13 +30,6 @@ $_rwlinks = array(
     'system/admin/setup_ui' => array('admin/setup/ui', 'audience' => 'authenticated', 'admin' => '{!ru!}Настройки{!en!}Settings{!!}/{!ru!}Интерфейс{!en!}Interface'),
     'system/admin/setup_mail' => array('admin/setup/mail', 'audience' => 'authenticated', 'admin' => '{!ru!}Настройки{!en!}Settings{!!}/{!ru!}Почта{!en!}Mail'),
     'system/admin/setup_api' => array('admin/setup/api', 'audience' => 'authenticated', 'admin' => '{!ru!}Настройки{!en!}Settings{!!}/API'),
-    'system/admin/setup_collector' => array(
-        'admin/setup/collector',
-        'audience' => 'authenticated',
-        'admin' => '{!ru!}Настройки{!en!}Settings{!!}/{!ru!}Collector{!en!}Collector',
-        'admin_level' => 99,
-        'collector_only' => true,
-    ),
     'translations/admin' => array('admin/translations', 'audience' => 'authenticated', 'admin' => '{!ru!}Настройки{!en!}Settings{!!}/{!ru!}Переводы{!en!}Translations'),
 
     // Scheduler
@@ -195,6 +183,6 @@ $_rwlinks['hsid'] = array('hsid/index.php', 'audience' => 'technical callback');
 $_rwlinks['hsid/open'] = array('hsid/open.php', 'audience' => 'technical callback');
 $_rwlinks['hsid/callback'] = array('hsid/callback.php', 'audience' => 'technical callback');
 $_rwlinks['hsid/admin'] = array('admin/hsid', 'audience' => 'authenticated', 'admin_level' => 99,
-    'admin' => '{!ru!}Аккаунты{!en!}Accounts{!!}/H-Script ID');
+    'admin' => '{!ru!}Аккаунты{!en!}Accounts{!!}/-');
 
 ?>

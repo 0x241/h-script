@@ -367,45 +367,32 @@ test('a valid form certificate cannot manage another owner’s API token', async
   } finally { await owner.close(); await peer.close(); }
 });
 
-test('collector service tokens stay bound to their issuing account', async ({ browser }) => {
-  test.setTimeout(60000);
-  const owner = await browser.newContext();
-  const peer = await browser.newContext();
-  try {
-    const ownerPage = await owner.newPage();
-    const peerPage = await peer.newPage();
-    await loginFixture(ownerPage, 'phase4-manager');
-    await ownerPage.goto('/account?tab=service');
-    const ownerIssue = ownerPage.locator('form[name="account_service_token_create"]');
-    await expect(ownerIssue).toBeAttached();
-    await ownerIssue.locator('[name="name"]').fill('Owner service token');
-    await ownerIssue.locator('button[type="submit"]').click();
-    const victimId = await ownerPage.locator('form[name="account_service_token_manage"] button[name="account_service_token_manage_btnrevoke"]').first().getAttribute('value');
-
-    await loginFixture(peerPage, 'phase4-manager-peer');
-    await peerPage.goto('/account?tab=service');
-    const peerIssue = peerPage.locator('form[name="account_service_token_create"]');
-    await peerIssue.locator('[name="name"]').fill('Peer service token');
-    await peerIssue.locator('button[type="submit"]').click();
-    const peerManage = peerPage.locator('form[name="account_service_token_manage"]');
-    const cert = await peerManage.locator('[name="__Cert"]').inputValue();
-    const forgedReissue = await peerPage.request.post('/account?tab=service', {
-      form: {
-        account_service_token_manage_btnreissue: victimId, __Cert: cert,
-        [`tokens[${victimId}][name]`]: 'Stolen service token',
-      }, maxRedirects: 0,
-    });
-    expect(forgedReissue.status()).toBe(302);
-    await ownerPage.goto('/account?tab=service');
-    await expect(ownerPage.locator(`button[name="account_service_token_manage_btnrevoke"][value="${victimId}"]`)).toBeAttached();
-
-    await peerPage.goto('/account?tab=service');
-    const freshCert = await peerPage.locator('form[name="account_service_token_manage"] [name="__Cert"]').inputValue();
-    const forgedRevoke = await peerPage.request.post('/account?tab=service', {
-      form: { account_service_token_manage_btnrevoke: victimId, __Cert: freshCert }, maxRedirects: 0,
-    });
-    expect(forgedRevoke.status()).toBe(302);
-    await ownerPage.goto('/account?tab=service');
-    await expect(ownerPage.locator(`button[name="account_service_token_manage_btnrevoke"][value="${victimId}"]`)).toBeAttached();
-  } finally { await owner.close(); await peer.close(); }
+test('local manager accounts have no collector token panel', async ({ page }) => {
+  await loginFixture(page, 'phase4-manager');
+  const response = await page.goto('/account?tab=service');
+  expect(response.status()).toBe(200);
+  await expect(page.locator('#account-settings-shell')).toBeVisible();
+  await expect(page.locator('#account-settings-shell a[href*="tab=service"],form[name^="account_service_token_"]')).toHaveCount(0);
 });
+
+for (const [user, language] of [['phase4-owner', 'en'], ['phase4-owner-ru', 'ru']]) {
+  test('account settings contain ID without duplicate or collector links in ' + language, async ({ page }) => {
+    await loginFixture(page, user);
+    await page.goto('/admin/account/setup');
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    await expect(page.locator('#hsid-settings')).toBeVisible();
+    await expect(page.locator('#hsid-settings form[action="/admin/hsid"]')).toBeAttached();
+    const menu = await page.locator('#admin-menu-groups a[href]').evaluateAll(links => links.map(link => link.pathname));
+    expect(menu.filter(path => path.endsWith('/admin/account/setup'))).toHaveLength(1);
+    expect(menu.some(path => path.endsWith('/admin/hsid') || path.endsWith('/admin/setup/collector'))).toBe(false);
+    await expect(page.locator('input[name="pin_item"][value="hsid/admin"], input[name="pin_item"][value="system/admin/setup_collector"]')).toHaveCount(0);
+    if (language === 'ru') {
+      await expect(page.locator('form:has(input[name="pin_action"][value="unpin"]) input[name="pin_item"][value="account/admin/setup"]')).toBeAttached();
+    }
+    const redirect = await page.request.get('/admin/hsid', { maxRedirects: 0 });
+    expect(redirect.status()).toBe(302);
+    expect(new URL(redirect.headers().location, page.url()).href).toBe(new URL('/admin/account/setup#hsid-settings', page.url()).href);
+    expect((await page.request.get('/admin/setup/collector', { maxRedirects: 0 })).status()).toBe(404);
+    expect((await page.request.post('/admin/setup/collector', { maxRedirects: 0 })).status()).toBe(404);
+  });
+}

@@ -1,7 +1,6 @@
 <?php
 
 use HScript\Template\View;
-use HScript\Telemetry\CollectorMode;
 use HScript\Application;
 use HScript\Security\IntegrityStateRepository;
 use HScript\Security\SessionCsrf;
@@ -16,11 +15,6 @@ foreach ($_rwlinks as $m => $r)
 	if (empty($r['admin']))
 		continue;
 	if ((int)($r['admin_level'] ?? 90) > (int)($_user['uLevel'] ?? 0))
-		continue;
-	if (
-		!empty($r['collector_only'])
-		&& !CollectorMode::enabled($_cfg, (string)($_GS['domain'] ?? ''))
-	)
 		continue;
 	$admin_title = is_string($r['admin']) ? $r['admin'] : $m;
 	$category = isset($r['category']) ? $r['category'] : '';

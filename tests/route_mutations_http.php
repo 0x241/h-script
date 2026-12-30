@@ -138,6 +138,7 @@ try
 				foreach (array(null, ['telemetry_settings_btnsave' => '1'], ['telemetry_send_btnsend' => '1']) as $fields)
 				{
 					$assert($request($actor, 'admin/setup/telemetry', $fields, $hx)[0] === 404, 'retired admin route');
+					$assert($request($actor, 'admin/setup/collector', $fields, $hx)[0] === 404, 'retired collector route');
 					$redirect($request($actor, '_cfg?hub', $fields, $hx), $hx, '_cfg?login');
 				}
 		$assert($snapshot() === $baseline, 'telemetry changed without configurator access');
@@ -258,20 +259,14 @@ try
 	foreach (array('deposit', 'withdraw') as $action)
 		$apiError($action, 'POST', 401, 'invalid_token', $bearer);
 
-	$ingestion = array('installations/register', 'installations/report', 'installations/domain-verification');
-	foreach ($ingestion as $action) $apiError($action, 'POST', 503, 'ingestion_disabled');
-	// The throwaway collector has no installations. Stop at method or bearer
-	// validation, before reading any payload or attempting domain verification.
-	$assert(!$db->count('Cfg', 'Module=? and Prop=?', array('telemetry', 'ingestion_enabled')), 'unexpected collector setting');
-	$settings['telemetry'] = array('ingestion_enabled', null);
-	$db->insert('Cfg', array('Module' => 'telemetry', 'Prop' => 'ingestion_enabled', 'Val' => 1));
-	foreach ($ingestion as $action)
-	{
-		$apiError($action, 'GET', 405, 'method_not_allowed');
-		$apiError($action, 'POST', 401, 'invalid_token');
-	}
-	$db->delete('Cfg', 'Module=? and Prop=?', array('telemetry', 'ingestion_enabled'));
-	unset($settings['telemetry']);
+	// Neither a site-owner session nor legacy configuration restores the Hub API.
+	foreach (array('register', 'report', 'domain-verification', 'public-stats', 'stats') as $route)
+		foreach (array('GET', 'POST') as $method)
+		{
+			[$status, $body] = $request('owner', 'api/v1/installations/' . $route, $method === 'POST' ? array() : null);
+			$assert($status === 404 && (json_decode($body, true)['error']['code'] ?? null) === 'route_not_found',
+				"unexpected collector endpoint $route $method");
+		}
 	$assert($snapshot() === $baseline, 'stateless refusal changed persistent data');
 
 	$context = 'message owner';

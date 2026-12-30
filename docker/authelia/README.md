@@ -82,9 +82,6 @@ sudo systemctl reload nginx
 которые не могут пройти интерактивную 2FA. Проверьте как минимум:
 
 ```text
-POST /api/v1/installations/register   # установка регистрируется по Bearer hsi_
-POST /api/v1/installations/report     # ежедневный подписанный отчёт
-POST /api/v1/installations/domain-verification # challenge/проверка по Bearer hsi_
 GET  /api/v1/installations/domain-proof # временный публичный challenge, без секретов
 POST /balance/status                  # callback платёжного провайдера
 GET  /cron?auto                       # внешний планировщик

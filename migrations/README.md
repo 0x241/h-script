@@ -94,10 +94,6 @@ running; shared hosting applies it as part of the verified official archive.
 The service acquires the migration lock and refuses this transition until a
 verified backup has been attached.
 
-The central `/admin/setup/collector` route reads the database directly and
-issues a separate hashed `hst_…` token per external service. It is available
-only when the current administrator has `uLevel=99`, collector mode and
-ingestion are enabled, the request domain equals
-`TELEMETRY_COLLECTOR_DOMAIN`, and schema `1.0.1` is current. Ordinary
-installations keep only their local outbound telemetry page at
-`/admin/setup/telemetry`.
+Preserve deployed migration checksums. The historical tables remain in
+the upgrade chain. Only outbound installation reporting is configured
+under H-Script Hub in the configurator.

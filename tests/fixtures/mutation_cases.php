@@ -25,7 +25,6 @@ return $cases + array(
 	'admin' => array(90, 'pin'),
 	'system' => array(0, 'preference', 'system_frm_btn'),
 	'system/admin/setup_api' => array(90, 'form', 'api_settings_btnsave'),
-	'system/admin/setup_collector' => array(99, 'form', 'collector_token_create_btncreate'),
 	'translations/admin' => array(90, 'form', 'translations_btnsave'),
 	'news/admin/newses' => array(90, 'bulk', 'News'),
 	'news/admin/upload' => array(90, 'editor'),

@@ -617,12 +617,8 @@ The complete reference is `docker/env.example`.
 | `OBSERVABILITY_ALERT_WINDOW_SECONDS`, `OBSERVABILITY_HTTP_ERROR_THRESHOLD`, `OBSERVABILITY_SESSION_FAILURE_THRESHOLD` | External-collector evaluation window and request/session thresholds. |
 | `OBSERVABILITY_TELEMETRY_FAILURE_THRESHOLD`, `OBSERVABILITY_GATEWAY_FAILURE_THRESHOLD` | External-collector failure thresholds for telemetry and gateway attempts. |
 | `OBSERVABILITY_ALERT_COMMAND` | Optional absolute fail-open notifier executable receiving a restricted alert JSON path. |
-| `TELEMETRY_ENDPOINT` | Installation collector; defaults to `https://h-script.com/api/v1/installations`. |
+| `TELEMETRY_ENDPOINT` | Default destination is `https://hub.h-script.com/api/v1/installations`. |
 | `INSTALL_TELEMETRY_STATS` | `1` sends public aggregates; `0` sends mandatory installation data only. |
-| `TELEMETRY_COLLECTOR_ENABLED` | Enables incoming collector APIs on the central instance only. |
-| `TELEMETRY_INGESTION_ENABLED` | Independently enables authenticated registration/report ingestion on the central collector only. |
-| `TELEMETRY_COLLECTOR_DOMAIN` | Domain allowed to host collector APIs and administration. |
-| `TELEMETRY_RATE_LIMIT` | Collector requests per IP per minute; defaults to `30`. |
 
 `APP_SYS_ID` must remain stable because it identifies the installation.
 Docker database credentials are read directly from environment variables or
@@ -852,7 +848,7 @@ Docker installation defaults:
 
 ```env
 INSTALL_TELEMETRY_STATS=1
-TELEMETRY_ENDPOINT=https://h-script.com/api/v1/installations
+TELEMETRY_ENDPOINT=https://hub.h-script.com/api/v1/installations
 ```
 
 Set `INSTALL_TELEMETRY_STATS=0` to transmit mandatory installation information
@@ -864,88 +860,14 @@ given UTC day. If the sharing preference has changed, the sender updates
 registration and defers the next report until the next UTC day. It never
 resends cached totals after sharing has been disabled.
 
-### Central collector on h-script.com
+### Receiving reports
 
-Only the central instance should enable collector mode:
-
-```env
-TELEMETRY_COLLECTOR_ENABLED=1
-TELEMETRY_INGESTION_ENABLED=1
-TELEMETRY_COLLECTOR_DOMAIN=h-script.com
-TELEMETRY_RATE_LIMIT=30
-```
-
-These values are ordinary visible CI/CD variables. They are configuration, not
-secrets, so they do not need masking. Do not restore the removed shared
-`TELEMETRY_READ_TOKEN` design.
-
-Collector mode additionally requires the request host to match
-`TELEMETRY_COLLECTOR_DOMAIN`, the explicit ingestion flag, and schema `1.0.1`.
-This prevents a normal installed copy from exposing the central registry merely
-because a local administrator has `uLevel=99`. Registration and daily reports
-accept only exact JSON fields and types, enforce bounded values, require the
-installation Bearer token, reject replay/conflicting sequences, and record the
-server-observed source IP. Demo users never authorize these endpoints; demo mode
-only forces optional business aggregates off for the installation-side sender.
-
-Roles are intentionally separate:
-
-- `uLevel=99`: main collector administrator; manages installations, collector
-  accounts, and token ownership.
-- `uLevel=10`: external collector consumer; can issue, reissue, pause, and revoke
-  only its own `hst_` service tokens.
-- `uLevel=90` and ordinary administrators: no collector token authority.
-- Demo administrators never see collector or telemetry management data.
-
-Service tokens use this format:
-
-```text
-hst_<64 lowercase hexadecimal characters>
-```
-
-Only the SHA-256 hash is stored. The plaintext secret is shown once. The main
-administrator may issue a token only for an active `uLevel=10` account and sees
-a collector-account summary. Each consumer should receive its own expiring
-token so it can be revoked and audited independently.
-
-Public aggregate endpoint:
-
-```text
-GET /api/v1/installations/public-stats
-```
-
-Protected service endpoint:
-
-```text
-GET /api/v1/installations/stats?page=1&per_page=25
-Authorization: Bearer hst_<secret>
-```
-
-The protected list accepts `per_page=25|50|100` and filters `q`, `version`,
-`connection`, `sharing`, `dns_status`, and exact normalized `ip`. The web
-collector uses an independent `token_page`/`token_per_page` namespace for the
-service-token list. Pages are stably ordered and capped at 100 rows; overall
-summaries are separate aggregate queries. Token hashes and raw report bodies
-are never selected. Full source IP, bounded IP history, and DNS snapshots are
-shown only to a collector administrator with `telemetry_sensitive`; the service
-API omits them.
-
-Installation-side `hsi_` tokens authenticate only registration and heartbeat;
-they cannot read collector data. Service `hst_` tokens cannot submit installation
-reports.
-
-The landing-page counters use collector `processed` and `platforms` values.
-Public financial totals are self-reported and therefore are not independently
-verified. The collector canonicalizes domains and counts only one active
-installation with `dns_status=matched` per canonical domain to limit simple
-duplication, but this passive DNS observation does not prevent an owner from
-reporting false values. Future verified metrics require a separate ownership
-challenge and an anti-fraud policy. Until that exists, label public totals as
-reported aggregates rather than audited data.
-
-After deploying collector tables for the first time, back up the database and
-run the explicit configurator schema update once. Do not use auto-install or
-forced installation as an update mechanism.
+The reporting client sends outbound HTTPS requests to H-Script Hub.
+The old default endpoint is recognized for upgrades. Custom endpoints are
+preserved. Keep the local `/api/v1/installations/domain-proof` route available
+for short-lived verification challenges. The client package contains no
+central registry UI, reporting receiver or statistics service token issuer.
+Historical migrations remain intact for upgrades and recovery.
 
 ## Cryptocurrency rates
 

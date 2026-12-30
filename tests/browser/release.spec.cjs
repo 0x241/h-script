@@ -166,13 +166,19 @@ test('API routes reject missing bearer credentials with the v1 envelope', async 
   }
 });
 
-test('collector emergency ingestion switch rejects writes before auth or payload handling', async ({ request }) => {
-  for (const route of ['register', 'report', 'domain-verification']) {
-    const response = await request.post(`/api/v1/installations/${route}`, { data: {} });
-    expect(response.status()).toBe(503);
-    expect((await response.json()).error.code).toBe('ingestion_disabled');
-  }
-});
+for (const language of ['ru', 'en']) {
+  test('public distribution does not serve collector endpoints in ' + language, async ({ request }) => {
+    for (const path of ['register', 'report', 'domain-verification', 'public-stats', 'stats']) {
+      const response = await request.fetch('/api/v1/installations/' + path, {
+        method: ['stats', 'public-stats'].includes(path) ? 'GET' : 'POST',
+        headers: { 'Accept-Language': language },
+        maxRedirects: 0,
+      });
+      expect(response.status()).toBe(404);
+      expect((await response.json()).error.code).toBe('route_not_found');
+    }
+  });
+}
 
 test('backup URLs and anonymous configurator downloads are inaccessible', async ({ request }) => {
   for (const path of ['/backup/', '/backup/.htaccess', '/backup/probe.sql', '/backup/probe.sql.gz',
