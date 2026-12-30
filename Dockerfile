@@ -160,6 +160,7 @@ ARG APP_VERSION=0.0.0-dev
 ARG VCS_REF=unknown
 ARG BUILD_DATE=unknown
 ENV APP_RELEASE_VERSION=${APP_VERSION} \
+    HSID_PRIVATE_DIR=/var/www/shared/config/hsid \
     UPDATE_WORK_PATH=/var/www/shared/.cfg/update
 
 WORKDIR /var/www/html

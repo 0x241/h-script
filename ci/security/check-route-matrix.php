@@ -50,6 +50,10 @@ foreach (array('register', 'report', 'domain-verification') as $action)
 	$contracts['api/v1/installations/' . $action] = array('POST', 'installation-token', null, $action, 'route_mutations_http');
 $contracts['balance/status'] = array('GET or POST callback', 'gateway-verification', null, 'gateway', 'gateway_callback_policy');
 $contracts['cron'] = array('POST', 'cron-secret', null, 'cron', 'cron_authentication');
+$contracts['hsid'] = array('GET read, POST mutation', 'cookie-or-public', null, 'session', 'hsid_client');
+$contracts['hsid/admin'] = array('GET read, POST mutation', 'cookie', 99, 'session', 'hsid_client');
+$contracts['hsid/callback'] = array('GET', 'pending-session', null, 'hsid-state', 'hsid_client');
+$contracts['hsid/open'] = array('GET', 'proof-or-session', null, 'hsid-open', 'hsid_client');
 $contracts['_cfg preference'] = array('POST', 'public-or-configurator-session', null, 'configurator', 'configurator_password');
 $expected = array_keys($_rwlinks);
 $expected[] = '_cfg preference';
@@ -145,6 +149,7 @@ foreach ($rows as $route => $row)
 			'form' => 'View::checkFormSecurity(', 'session' => 'SessionCsrf::validRequest(',
 			'financial' => 'FinancialForm::check(', 'editor' => 'BrowserMutation::valid(',
 			'oauth' => 'OAuthState::consume(', 'cron' => 'CronAuthentication::authorized(',
+			'hsid-state' => 'hsIdConsumeState(', 'hsid-open' => 'hsIdPairReturn(',
 			'deposit', 'withdraw' => $control . ':write', 'gateway' => '->handleCallback(',
 			'register', 'report', 'domain-verification' => 'telemetryApiBearer(',
 		};

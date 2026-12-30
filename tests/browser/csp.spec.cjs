@@ -135,7 +135,7 @@ test('authenticated configurator works with candidate CSP', async ({ page, brows
     form: { csrf, pass: password, bLogin: '1' }, maxRedirects: 0,
   });
   expect(login.status()).toBe(302);
-  for (const section of ['security', 'backup', 'update']) {
+  for (const section of ['security', 'hub', 'backup', 'update']) {
     const response = await page.goto(`/_cfg?${section}`, { waitUntil: 'domcontentloaded' });
     expect(response.status()).toBe(200);
     await expect(page.locator('#cfg-sidebar')).toBeAttached();

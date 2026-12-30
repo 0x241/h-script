@@ -143,6 +143,8 @@ View::setPage('demo_access_account', $demoAccessAccount, 0);
 // External authentication providers may resume the originally requested URL.
 $_SESSION['_go_after_login'] = $returnUrl;
 
+require_once 'module/hsid/pages.php';
+hsIdPanel('login');
 View::showPage();
 
 ?>

@@ -1,4 +1,5 @@
 {% include "header.twig" with {"title": _t({"key": 'nav.cabinet', "default": 'Кабинет'})} %}
+{% if hsid_cabinet %}{% include "hsid/shortcut.twig" %}{% endif %}
 {% include "balance/_statuses.twig" %}
 
 {% set oper_icons = {

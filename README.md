@@ -801,6 +801,24 @@ no encryption. Select one password source. Use `INSTALL_MAIL_FROM_ADDRESS`,
 `INSTALL_MAIL_ADMIN_ADDRESS` and `INSTALL_MAIL_ADMIN_LANG` for overrides.
 The default address comes from `APP_SYS_MAIL`.
 
+## Optional H-Script ID client
+
+On an independent HTTPS site, a level 99 administrator can start pairing in
+`/admin/account/setup` under H-Script ID. Check the exact site domain before
+confirming in ID. Hub verifies the domain and the site stores its own credentials
+outside the public directory. Keep your local administrator login available.
+A user with an existing account should sign in locally and link it from the
+security settings. Matching email addresses do not link accounts.
+
+Docker uses `/var/www/shared/config/hsid` on the persistent configuration volume.
+On shared hosting the default private directory is a sibling of the document
+root named `.hsid-<document-root-name>`. If PHP cannot create it, set
+`HSID_PRIVATE_DIR` to a dedicated absolute path outside the site (environment
+or PHP constant). The directory must belong to the PHP user with mode 0700.
+Keep its files private (0600), include them in protected backups, and never
+copy credentials to a second installation. The ID service, Hub server and
+their private configuration are separate from this client.
+
 ## Installation registry and telemetry
 
 Telemetry has two layers:
@@ -813,11 +831,16 @@ Telemetry has two layers:
 2. Public statistics are enabled by default and send numeric aggregates such as
    user counts, online users, incoming funds, payouts, and other totals grouped
    by currency. They can be disabled independently in
-   `/admin/setup/telemetry`.
+   the **H-Script Hub** section of the installation configurator (default `/_cfg?hub`).
+   Use your configured path and configurator password. Existing preferences
+   and the installation ID carry over. Opening this section does not send a
+   report or connect H-Script ID. A site administrator session alone does
+   not grant configurator access. The old `/admin/setup/telemetry` route is
+   retired. Demo installations cannot share public statistics.
 
 Logins, email addresses, user IPs, individual operations, payout destinations,
-passwords, gateway keys, settings, and database content are not transmitted.
-The collector derives the source server IP from the request; clients cannot
+passwords and gateway keys are excluded from reports. The collector receives
+the sharing preference and derives the source server IP from the request. Clients cannot
 submit an `ip` field. It retains at most 20 unique addresses per installation
 and removes observations older than 90 days. Passive DNS follows bounded
 A/AAAA/CNAME lookups and records `matched`, `mismatch`, `unresolved`, or
@@ -835,8 +858,11 @@ TELEMETRY_ENDPOINT=https://h-script.com/api/v1/installations
 Set `INSTALL_TELEMETRY_STATS=0` to transmit mandatory installation information
 without public aggregates. Collector downtime does not block login, financial
 operations, or scheduler execution; reporting is fail-open and records the last
-status and next attempt for diagnostics. The daily cron task retries the same
-persisted payload and sequence, so an interrupted delivery is idempotent.
+status and next attempt for diagnostics. Manual requests are limited to one
+every five minutes. Retries use the same persisted report and sequence for a
+given UTC day. If the sharing preference has changed, the sender updates
+registration and defers the next report until the next UTC day. It never
+resends cached totals after sharing has been disabled.
 
 ### Central collector on h-script.com
 

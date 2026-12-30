@@ -631,6 +631,27 @@ $secondDailyPayload = $dailyRequests[1]['payload'];
 telemetryAssert($firstDailyPayload === $secondDailyPayload, 'Daily retry payload is not idempotent');
 telemetryAssert(isset($firstDailyPayload['domain'], $firstDailyPayload['sequence']), 'Daily report lacks domain or sequence');
 
+// A manual retry and cron must not reuse today's public totals after withdrawal
+// or when this installation has since switched to demo mode.
+$cachedConfig = $reporterDb->config;
+telemetryAssert(isset($firstDailyPayload['public_stats']), 'Consenting report did not include public totals');
+foreach ([['Telemetry_SharePublicStats' => 0], ['Telemetry_SharePublicStats' => 1, 'demo_mode' => '1']] as $mode)
+{
+	$retryClient = new TelemetryFakeClient();
+	$retryDb = new TelemetryFakeConnection();
+	$retryDb->config = $mode + $cachedConfig;
+	$retry = new TelemetryReporter($retryDb, $retryDb->config, 'reporter.example.org', $retryClient, new PayloadTestAttemptGate($retryDb));
+	$outcome = $retry->report($publicStats, empty($mode['demo_mode']));
+	telemetryAssert(!empty($outcome['ok']) && !empty($outcome['report_deferred']), 'Consent change did not defer cached report');
+	telemetryAssert(count($retryClient->requests) === 1 && $retryClient->requests[0]['path'] === 'register'
+		&& $retryClient->requests[0]['payload']['stats_consent'] === false
+		&& !isset($retryClient->requests[0]['payload']['public_stats']), 'Private retry replayed public data');
+	telemetryAssert($retryClient->requests[0]['payload']['installation_id'] === $registrationRequest['payload']['installation_id']
+		&& $retryClient->requests[0]['token'] === $registrationRequest['token']
+		&& $retryDb->config['Telemetry_ReportPayload'] === $cachedConfig['Telemetry_ReportPayload'],
+		'Consent change replaced identity or rewrote the daily sequence');
+}
+
 $demoClient = new TelemetryFakeClient();
 $demoReporter = new TelemetryReporter(new TelemetryFakeConnection(), array(
 	'Telemetry_SharePublicStats' => 1,
@@ -649,7 +670,9 @@ $telemetryRoot = dirname(__DIR__);
 $telemetryCron = (string)file_get_contents($telemetryRoot . '/module/telemetry/oncron.php');
 $telemetryRoutes = (string)file_get_contents($telemetryRoot . '/module/_config.php');
 $telemetryInstaller = (string)file_get_contents($telemetryRoot . '/module/_config/install.php');
-$telemetrySettings = (string)file_get_contents($telemetryRoot . '/module/system/admin/setup_telemetry.php');
+$telemetrySettings = (string)file_get_contents($telemetryRoot . '/module/_config/hub.php');
+telemetryAssert(!str_contains($telemetryRoutes, 'setup_telemetry') && !str_contains($telemetryRoutes, 'admin/setup/telemetry')
+	&& !file_exists($telemetryRoot . '/module/system/admin/setup_telemetry.php'), 'Former admin telemetry controls remain accessible');
 telemetryAssert(str_contains($telemetryRoutes, "'telemetry' => 1440") && str_contains($telemetryCron, '$telemetryReporter->report('), 'Daily cron retry is not wired');
 telemetryAssert(str_contains($telemetryInstaller, "['Telemetry_Enabled'] = 1") && str_contains($telemetrySettings, "['Telemetry_Enabled'] = 1"), 'Mandatory general telemetry can be disabled');
 telemetryAssert(!str_contains($telemetrySettings, 'telemetryEnabled'), 'Telemetry settings expose a general telemetry off switch');

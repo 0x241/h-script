@@ -432,7 +432,7 @@ if ($_smode < 2) // user mode
 				if ($t <= 0)
 					authExpireSession($login_link, 'time_out');
 			}
-			if (($_cfg['Sec_PassTime'] > 0) and (subStamps($_user['uPTS']) > (0 + $_cfg['Sec_PassTime']) * HS2_UNIX_DAY))
+			if (($_cfg['Sec_PassTime'] > 0) and (($_user['uPass'] ?? '') !== '!hsid-only!') and (subStamps($_user['uPTS']) > (0 + $_cfg['Sec_PassTime']) * HS2_UNIX_DAY))
 			{
 				if ($_GS['module'] != 'account/change_pass')
 					goToURL(moduleToLink('account/change_pass') . '?need_change');

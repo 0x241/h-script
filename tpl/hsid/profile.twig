@@ -1,0 +1,12 @@
+<div id="hsid-profile" class="rounded-2xl border border-gray-100 bg-gray-50 p-5 dark:border-gray-800 dark:bg-[#1A1A1A] sm:flex sm:items-center sm:justify-between sm:gap-4">
+  <div>
+    <h3 class="flex flex-wrap items-center gap-3 text-lg font-bold text-brand dark:text-white">
+      H-Script ID
+      {% if hsid_linked %}
+      <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-200">{{ _t({"key": 'hsid.profile.linked'}) }}</span>
+      {% endif %}
+    </h3>
+    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{% if not _cfg.HSID_Enabled %}{{ _t({"key": 'hsid.profile.disabled'}) }}{% elseif hsid_linked %}{{ _t({"key": 'hsid.profile.manage'}) }}{% else %}{{ _t({"key": 'hsid.profile.link'}) }}{% endif %}</p>
+  </div>
+  <a id="hsid-settings" href="/hsid/index.php" hx-boost="false" class="mt-4 inline-flex shrink-0 rounded-2xl bg-brand px-5 py-3 font-bold text-white transition hover:opacity-90 dark:bg-white dark:text-brand sm:mt-0">{{ _t({"key": 'hsid.profile.settings'}) }}</a>
+</div>

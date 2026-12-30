@@ -11,6 +11,9 @@ Database schemas have their own version numbers.
 
 ## [Unreleased]
 
+- Add optional H-Script ID sign-in and site pairing in account settings for administrators at level 99.
+- Move installation reporting and the existing statistics preference to Hub in the configurator.
+
 - Show the two-factor code form on a separate step after password verification.
 - Distinguish Cloudflare verification, image codes and authenticator codes in
   translated form messages.

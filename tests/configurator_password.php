@@ -61,7 +61,7 @@ $dir = $fixture . '/module/_config';
 $path = $dir . '/pass';
 cfgPasswordAssert(mkdir($dir, 0700, true), 'Cannot create configurator fixture');
 try {
-	foreach (['index', 'translations', 'login', 'pass', 'setup', 'password', 'prepare-password', '_header', '_footer'] as $file)
+	foreach (['index', 'translations', 'login', 'pass', 'setup', 'hub', 'database_state', 'password', 'prepare-password', '_header', '_footer'] as $file)
 		copy(dirname(__DIR__) . "/module/_config/$file.php", "$dir/$file.php");
 	mkdir($fixture . '/lang', 0700);
 	foreach (['en', 'ru'] as $lang)
@@ -69,6 +69,10 @@ try {
 
 	cfgPasswordAssert(ConfiguratorRouteRegistry::get('pass')['access'] === ConfiguratorRouteRegistry::AUTHENTICATED_MAINTENANCE,
 		'Password change must require authentication');
+	$hubRoute = ConfiguratorRouteRegistry::get('hub');
+	cfgPasswordAssert($hubRoute['access'] === ConfiguratorRouteRegistry::AUTHENTICATED_MAINTENANCE
+		&& $hubRoute['methods'] === ['GET', 'POST'] && $hubRoute['mutates_server_state'] === true,
+		'Hub must require authenticated maintenance');
 	$csrf = ['csrf' => str_repeat('a', 64)];
 	$original = 'synthetic-first-passphrase';
 	$next = 'synthetic-second-passphrase';
@@ -146,6 +150,27 @@ try {
 		'en', 'POST', 'https://other.invalid');
 	cfgPasswordAssert($code === 302 && $token && in_array('setup.php', $files, true) && !file_exists($fixture . '/_config.php'),
 		'Cross-origin setup was not refused');
+
+	$save = ['telemetry_settings_btnsave' => '1'];
+	$send = ['telemetry_send_btnsend' => '1'];
+	foreach ([$save, $send] as $command) {
+		foreach ([[], ['csrf' => ['invalid']], ['csrf' => str_repeat('b', 64)]] as $bad) {
+			[$code, , $token, , , $files] = cfgRequest($fixture, 'hub', $session, $command + $bad);
+			cfgPasswordAssert($code === 403 && $token && !in_array('database_state.php', $files, true),
+				'Hub accepted a missing or invalid token');
+		}
+		[$code, , $token] = cfgRequest($fixture, 'hub', $session, $command + $csrf, 'en', 'POST', 'https://other.invalid');
+		cfgPasswordAssert($code === 403 && $token, 'Hub accepted a foreign Origin');
+		[$code, , , $body, , $files] = cfgRequest($fixture, 'hub', $session, $command + $csrf);
+		cfgPasswordAssert($code === 503 && !in_array('dbinit.php', $files, true)
+			&& !str_contains($body, 'name="telemetry_send"'), 'Hub ran before installation was ready');
+	}
+	foreach ([[], $save + $send, $send + ['share_public_stats' => '1'], $save + ['share_public_stats' => ['1']],
+		$save + ['share_public_stats' => '0'], $save + ['Telemetry_InstallationID' => 'invalid']] as $invalid) {
+		[$code, , $token, , , $files] = cfgRequest($fixture, 'hub', $session, $invalid + $csrf);
+		cfgPasswordAssert($code === 400 && !$token && !in_array('database_state.php', $files, true),
+			'Malformed Hub mutation reached the database or did not consume CSRF');
+	}
 
 	cfgPasswordAssert(!cfgRequest($fixture, 'pass', true, $change + $current + $csrf)[1], 'Legacy session still valid');
 	foreach ([$change + $current, $change + $csrf, ['currentPass' => 'wrong'] + $change + $csrf,

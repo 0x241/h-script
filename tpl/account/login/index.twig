@@ -89,6 +89,7 @@
 					</div>
 				{% endif %}
 
+				{% if hsid_login %}{% include "hsid/enter.twig" %}{% endif %}
 				<form method="post" action="{{ _link('account/login', false, 0) }}" name="{{ login_form_name }}" class="space-y-5">
 					{{ _getFormSecurity({"form": login_form_name, "captcha": _cfg.Account_LoginCaptcha}) }}
 					<input name="URL" value="{{ url }}" type="hidden">

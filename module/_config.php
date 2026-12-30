@@ -35,12 +35,6 @@ $_rwlinks = array(
     'system/admin/setup_ui' => array('admin/setup/ui', 'audience' => 'authenticated', 'admin' => '{!ru!}Настройки{!en!}Settings{!!}/{!ru!}Интерфейс{!en!}Interface'),
     'system/admin/setup_mail' => array('admin/setup/mail', 'audience' => 'authenticated', 'admin' => '{!ru!}Настройки{!en!}Settings{!!}/{!ru!}Почта{!en!}Mail'),
     'system/admin/setup_api' => array('admin/setup/api', 'audience' => 'authenticated', 'admin' => '{!ru!}Настройки{!en!}Settings{!!}/API'),
-    'system/admin/setup_telemetry' => array(
-        'admin/setup/telemetry',
-        'audience' => 'authenticated',
-        'admin' => '{!ru!}Настройки{!en!}Settings{!!}/{!ru!}Телеметрия{!en!}Telemetry',
-        'admin_level' => 99,
-    ),
     'system/admin/setup_collector' => array(
         'admin/setup/collector',
         'audience' => 'authenticated',
@@ -195,5 +189,12 @@ $_oncron = array( // once in N minutes
 	'integrity' => 1440,
 	'telemetry' => 1440
 );
+
+// H-Script ID uses fixed callback paths registered with the identity provider.
+$_rwlinks['hsid'] = array('hsid/index.php', 'audience' => 'technical callback');
+$_rwlinks['hsid/open'] = array('hsid/open.php', 'audience' => 'technical callback');
+$_rwlinks['hsid/callback'] = array('hsid/callback.php', 'audience' => 'technical callback');
+$_rwlinks['hsid/admin'] = array('admin/hsid', 'audience' => 'authenticated', 'admin_level' => 99,
+    'admin' => '{!ru!}Аккаунты{!en!}Accounts{!!}/H-Script ID');
 
 ?>
