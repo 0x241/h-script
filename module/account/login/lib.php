@@ -26,7 +26,7 @@ function loginDestination($url): string
 	Module: account/login
 */
 
-function opLoginPrepare($login, $pass, $gaCode = '')
+function opLoginPrepare($login, $pass, $gaCode = '', bool $deferGa = false): int|string|array
 {
 	global $db, $_cfg, $_GS;
 	if (StringHelper::sEmpty($login) or StringHelper::sEmpty($pass))
@@ -38,20 +38,102 @@ function opLoginPrepare($login, $pass, $gaCode = '')
 
 	$uid = (int)$candidate['uID'];
 	$hasGa = !empty($candidate['aGA']);
-	$error = 'login_not_found';
-	if ((!$hasGa || LoginTotp::allowAttempt($db, $uid, $_GS['client_ip'], time()))
+	$now = time();
+	if ((!$hasGa || LoginTotp::allowAttempt($db, $uid, $_GS['client_ip'], $now))
 		&& verifyPasswordWithLegacyDigest($pass, $candidate['uPass'], $_cfg['Const_Salt'])
 		&& $candidate['uLogin'] == $login)
 	{
 		if (!verifyPassword($pass, $candidate['uPass']) or passwordHashNeedsRehash($candidate['uPass']))
-			$db->update('Users', array('uPass' => hashPassword($pass)), '', 'uID=?d', array($uid));
+		{
+			$candidate['uPass'] = hashPassword($pass);
+			$db->update('Users', array('uPass' => $candidate['uPass']), '', 'uID=?d', array($uid));
+		}
+		if ($hasGa && $deferGa)
+			return ['uid' => $uid, 'binding' => loginGaBinding($candidate), 'expires' => $now + 300,
+				'minute' => intdiv($now, 60), 'ip' => $_GS['client_ip']];
 		if (!$hasGa || LoginTotp::verifyOnce($db, $uid, $candidate['aGA'], $gaCode, time()))
 			return $uid;
-		$error = 'GA_wrong';
+		return loginFailure($candidate, 'GA_wrong');
 	}
+	return loginFailure($candidate, 'login_not_found');
+}
+
+function loginFailure(array $candidate, string $error): string
+{
+	global $db, $_cfg;
+	$uid = (int)$candidate['uID'];
 	if (FailedLoginPolicy::effective($_cfg['Sec_BFC'], $candidate['aFailedLoginThreshold']) > 0)
 		$db->update('Users', array('uBFC=' => 'LEAST(uBFC+1,2147483647)'), '', 'uID=?d', array($uid));
 	return $error;
+}
+
+function loginGaBinding(array $user): string
+{
+	// Invalidate the password step on session rotation or a change of credentials.
+	return hash('sha256', serialize([session_id(), (int)$user['uID'], $user['uLogin'], $user['uPass'], $user['aGA']]));
+}
+
+function loginClearGa(): void
+{
+	// Certificates from another tab must not authorize a replacement challenge.
+	unset($_SESSION['_login_ga'], $_SESSION['_login_restart'], $_SESSION['_cert']['login_ga_frm'], $_SESSION['_cert']['login_cancel_frm']);
+}
+
+// Navigation after cancellation or a terminal error cannot authorize a login.
+// Keep it separate from the password step, on this source only, for a fixed time.
+function loginGaRestart(string $url, string $error, int $now): void
+{
+	global $_GS;
+	loginClearGa();
+	$_SESSION['_login_restart'] = [
+		'url' => loginReturnUrl($url), 'error' => $error, 'expires' => $now + 300, 'ip' => $_GS['client_ip'],
+	];
+}
+
+function loginGaPage(int $now, bool $restart = false): array
+{
+	global $_GS;
+	$pending = $_SESSION['_login_ga'] ?? null;
+	if (!$restart && $pending)
+	{
+		$sameSource = $pending['ip'] === $_GS['client_ip'];
+		$url = $sameSource ? loginReturnUrl($pending['url'] ?? '') : '';
+		if ($sameSource && $pending['expires'] > $now)
+			return [$url, true, ''];
+		loginGaRestart($url, 'ga_expired', $now);
+	}
+
+	$hint = $_SESSION['_login_restart'] ?? null;
+	if (!$hint || $hint['ip'] !== $_GS['client_ip'] || $hint['expires'] <= $now)
+	{
+		unset($_SESSION['_login_restart']);
+		return ['', false, 'ga_expired'];
+	}
+	return [loginReturnUrl($hint['url']), false, $hint['error']];
+}
+
+function loginFinishGa($code, int $now): int|string
+{
+	global $db, $_GS;
+	$pending = $_SESSION['_login_ga'] ?? null;
+	loginClearGa();
+	if (!$pending || $pending['expires'] <= $now || $pending['ip'] !== $_GS['client_ip'])
+		return 'ga_expired';
+
+	$user = opReadUser($pending['uid']);
+	if (empty($user['aGA']) || !hash_equals($pending['binding'], loginGaBinding($user)))
+		return 'ga_expired';
+	// The password already consumed one attempt for this account, source and minute.
+	$retry = !empty($pending['retry']) || $pending['minute'] !== intdiv($now, 60);
+	if ($retry && !LoginTotp::allowAttempt($db, $pending['uid'], $_GS['client_ip'], $now))
+		return loginFailure($user, 'login_not_found');
+	if (LoginTotp::verifyOnce($db, $pending['uid'], $user['aGA'], $code, $now))
+		return $pending['uid'];
+
+	// Only a wrong code allows another attempt, with a fresh certificate and the original deadline.
+	$pending['retry'] = 'GA_wrong';
+	$_SESSION['_login_ga'] = $pending;
+	return loginFailure($user, 'GA_wrong');
 }
 
 function opLogin($uid, $url, $set_new_ip = false, $from_admin = false, $remember = false, $notify_admin_login = true)
@@ -101,7 +183,8 @@ function opLogin($uid, $url, $set_new_ip = false, $from_admin = false, $remember
 				useLib('confirm');
 				if (opConfirmPrepare($uid, 'BFLOGIN', array('url' => $url, 'remember' => $remember), 'account/login') === false)
 					return 'login_not_found';
-				View::showInfo('Saved', moduletolink('account/login') . '?brute_force');
+				$_SESSION['_login_notice'] = 'BFLOGIN';
+				View::showInfo('Saved', moduleToLink('confirm') . '?brute_force');
 			}
 			$ip_security = isset($usr['aIPSec']) ? intval($usr['aIPSec']) : 0;
 			if (($_cfg['Sec_IP'] > 0) or ($ip_security > 0))
@@ -110,7 +193,8 @@ function opLogin($uid, $url, $set_new_ip = false, $from_admin = false, $remember
 					useLib('confirm');
 					if (opConfirmPrepare($uid, 'SECLOGIN', array('url' => $url, 'remember' => $remember), 'account/login') === false)
 						return 'login_not_found';
-					View::showInfo('Saved', moduletolink('account/login') . '?ip_changed');
+					$_SESSION['_login_notice'] = 'SECLOGIN';
+					View::showInfo('Saved', moduleToLink('confirm') . '?ip_changed');
 				}
 		}
 	}

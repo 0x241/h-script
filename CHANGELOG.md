@@ -3,9 +3,25 @@
 All notable changes to H-Script are documented in this file. The format is based
 on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+Release headings include dates only where supported by
+[GitHub Releases](https://github.com/0x241/h-script/releases) publication
+timestamps (`publishedAt`, UTC). Release entries follow differences between
+tagged source trees. Changes without a clear release remain unassigned.
+Database schemas have their own version numbers.
+
 ## [Unreleased]
 
-## [1.0.11]
+- Show the two-factor code form on a separate step after password verification.
+
+Staged changes from [PR #18](https://github.com/0x241/h-script/pull/18).
+Deployment is unverified.
+
+- Preserve configured TOTP during email changes and account recovery.
+- Bind each confirmation to the corresponding account and operation.
+- Use a separate sender for system email.
+- Respect account ownership when listing financial operations.
+
+## [1.0.11] - 2026-12-28
 
 Application `1.0.11`, schema `1.0.16`. No new schema migration.
 
@@ -66,7 +82,10 @@ Application `1.0.11`, schema `1.0.16`. No new schema migration.
 - Clarify contribution and testing steps in the PR template. Thanks to the
   [author of PR #1](https://github.com/0x241/h-script/pull/1).
 
-## [1.0.10] - 2026-10-28
+## [1.0.10] - 2026-12-27
+
+The previous changelog heading gave 2026-10-28.
+GitHub published this release on 2026-12-27 at 13:27:51 UTC.
 
 Application `1.0.10`, schema `1.0.16`; no new schema migration.
 
@@ -177,7 +196,6 @@ the Configurator. Existing installations must keep `APP_AUTO_INSTALL=0`.
 - Explicit backup-required schema 1.0.16 adds nullable archival metadata and a database
   mode guard. Existing disabled/unselected rows are not automatically reclassified.
 
-
 - One currency-card template for PAW and manual/legacy connections, combining
   existing and addable currencies. Shared connection links use five equal columns
   on wide screens. Recipient forms have separate currency blocks within gateway
@@ -216,11 +234,6 @@ the Configurator. Existing installations must keep `APP_AUTO_INSTALL=0`.
 - Connection requirements for SberPay and SBP, with inbound RUB and no withdrawals
   planned after bank access is available. No direct NSPK access is presumed.
 
-- Shared connections for CryptoCurrencyAPI, Volet, PayKassa, Stripe and PAW, with
-  encrypted versioned credentials and separate currency settings. Providers are
-  counted once. Retired ePayCore and standalone legacy CCAPI adapters are removed.
-- Network-specific token balances discovered from the CCAPI catalog, separate
-  USDT currencies per network, and separate collection and payout source settings.
 - Asynchronous CCAPI v3 withdrawals from an explicit source address: queued requests
   retain the reservation until network confirmation. Signed outgoing notifications
   bind the original amount, recipient, key, network and token contract. Retries and
@@ -246,8 +259,6 @@ the Configurator. Existing installations must keep `APP_AUTO_INSTALL=0`.
   settle live balances. The partner panel includes the bundled referral URL and
   manual cashback terms; connection checks explain their exact scope. Berty USD/RUB
   remains outside the crypto SCI adapter pending its separate receipt contract.
-- Saved menu pins per account, a local QR code and payment status polling, gateway
-  filters, and a structured manual operation confirmation form.
 
 ### Fixed
 
@@ -266,10 +277,7 @@ the Configurator. Existing installations must keep `APP_AUTO_INSTALL=0`.
   archives exclude development documentation;
   the artifact path and secret-file policy remains unchanged.
 - Retain the patched PHP 8.4.27, PHP 8.5.12/Composer 2.10.3 builder and
-  Node 24.22.1 LTS baseline from 1.0.8. Bundle fonts/icons locally and remove
-  unconditional third-party CSP permissions.
-- Use exact decimal money, immutable fee and invoice snapshots, and atomic
-  financial writes with concurrency, replay and failure recovery coverage.
+  Node 24.22.1 LTS baseline from 1.0.8.
 
 ### Compatibility and verification notes
 
@@ -290,174 +298,47 @@ with unchanged form controls. These checks are separate from merchant acceptance
 and staging deployment. Apply schema updates through the Configurator after a
 verified backup; do not use automatic installation to migrate an existing database.
 
-## Earlier release and staging notes
+## [1.0.8] - 2026-10-22
 
-The following historical entries are retained separately from the 1.0.9 release
-summary. They include existing behavior and earlier staging work; a complete
-version-by-version history audit remains separate.
-
-### Security
-
-- Inventory and CI gate for browser output bypasses; sanitize rich text, URLs,
-  email HTML, and gateway-controlled output at their rendering boundaries.
-- Add per-response CSP nonces and a surface-specific Report-Only policy with a
-  bounded, privacy-reduced violation collector. The legacy policy remains
-  enforced until staging observation and integration checks are complete.
-- Add a CI-checked route matrix and harden CSRF and authorization for session
-  mutations, account ownership, administrator role changes, cron, OAuth state,
-  and signed payment callbacks. The full negative route and gateway sandbox
-  matrix remains a staging acceptance task.
-- Require the current configurator password for password changes and confirm
-  the new password before saving. Initial password setup remains supported.
-
-### Fixed
-
-- Generate news slugs from each locale's translated title in canonical, hreflang,
-  sitemap and language links; normalize old article URLs with one permanent redirect.
-- Keep release component tests compatible with runtime images without npm source
-  metadata; derive synthetic upgrade versions from the tested application version.
-
-- Make public language selection deterministic from the locale URL, including
-  legacy redirects, pagination and encoded article slugs. Expired cached news
-  and untranslated editorial content no longer advertise invalid SEO alternates.
-- Correct shared public HTML structure and labels validated across the locale
-  acceptance matrix.
-
-- Separate installed CMS/database versions from deployed update targets in the
-  Configurator; a historical successful update no longer masks pending migration.
-  Identify expired, future-dated or invalid recovery evidence separately.
-- Continue integrity scans automatically in bounded authenticated browser batches,
-  serialize them with cron and restart stale cursors after a verified baseline
-  change. Stop automatic retries on authentication/network errors.
-
-- Harden SQL backup creation against existing-file truncation and symlink writes,
-  including gzip output. Restrict directories to `0700`, new files to `0600`,
-  and tighten existing Docker backup permissions at startup. Deny both backup
-  URLs and their resolved volume in Apache. Atomically publish recovery JSON
-  through exclusive private temporary files; reject linked metadata.
-
-- Staging now waits at a blocking manual `verify-staging` stage for the operator
-  to complete any Configurator update before read-only reconciliation. Older
-  pipeline image mismatches report why retrying the obsolete job is rejected.
-
-- Fixed native MySQL JSON values in the PHP streaming backup fallback: decode
-  their binary SQL literals as UTF-8 without changing BLOB data. Added a forced
-  PHP backup/PDO restore regression for JSON, Unicode, binary, NULL and decimals.
-
-- Share non-secret recovery policy between the Docker web updater and recovery
-  worker without exposing drill credentials. Run the recovery scheduler as the
-  application user so private backup/drill evidence remains readable by preflight.
-- Explain recovery-policy, backup/drill, freshness and queue blockers in the
-  Configurator. Reconciliation now reports failed check IDs safely in CI.
+Application `1.0.8`, schema `1.0.11`. Upgrading from `1.0.7` on schema
+`1.0.2` requires nine ordered migrations with a verified backup.
 
 ### Added
 
-- Multilingual public URLs with self-canonical HTTPS links, reciprocal hreflang,
-  primary-language x-default and direct language links usable without JavaScript.
-  Private and technical routes retain their existing addresses.
-- A localized XML sitemap generated from installed languages, registered public
-  routes and published translated content, portable across domains and subfolders.
-- HTTP/cache, browser and isolated-installation SEO acceptance tests; configurable
-  HTTP concurrency for sequential staging diagnostics.
-
-- Automatic HTTPS domain-control confirmation for nginx/CDN installations with
-  different inbound/outbound IPs: authenticated one-use challenges, 7-day expiry,
-  renewal and domain-change invalidation. Checks pin public DNS addresses, verify
-  TLS, forbid redirects/proxies, and bound response sizes/timeouts. DNS remains
-  diagnostic; fresh HTTPS proof is an alternative public-metric eligibility path,
-  not a financial-data trust label. CMS `1.0.5` requires the backup-protected
-  schema migration `1.0.1` → `1.0.2`.
-- Add domain-proof/SSRF regressions, real-database pagination/verification tests
-  on the supported engines, and browser checks for private backup URLs/downloads.
-
-- Added operator incident/rotation/recovery runbooks and scoped collector consumer
-  emergency stop in the existing token CLI, with isolated rotation/revocation and
-  HTTP ingestion-stop tests. Disabled consumers cannot authenticate surviving tokens.
-
-- Started the operations release contract: explicit application/schema downgrade
-  rejection in the existing update path and a blocking CI component suite that
-  runs installed application code at the exact candidate image digest.
-- Extended compatibility to a strict format-2 runtime/browser and rollback
-  contract; added queue/secrets and production schema-update recovery preflight,
-  backup/drill freshness and verification of the local recovery bundle.
-- Added isolated exact-image updater/migration CI tests on MySQL 8.4 and MariaDB
-  10.11/11.4, digest-pinned staging and a read-only pre-promotion image guard.
-- Added a read-only post-upgrade reconciliation CLI and staging promotion gate,
-  reusing recovery invariants and checking migration metadata, queue and cron/
-  telemetry freshness. Added separate pinned Chromium/Firefox/WebKit CI scenarios
-  and integrated production preflight tests with real Redis, local SQL/runtime
-  restore drills against disposable databases.
-
-- Added fail-closed Composer/npm and source/shared/image supply-chain gates,
-  reviewed expiring exceptions, immutable SemVer digest preflight, synthetic
-  secret boundary tests and permanently retained signed release evidence.
-- Added bounded structured NDJSON logs, low-cardinality metrics, trusted-proxy
-  correlation propagation across HTTP/HTMX/API, queue, cron, telemetry and
-  gateways, operator-only health/readiness checks, and suppressed runbook-linked
-  fail-open alerts.
-- Added scheduled disaster-recovery bundles on top of the existing verified SQL
-  backup/restore services: strict runtime allowlists and checksums, local
-  retention in backup/, isolated restore drills,
-  environment-owned RPO/RTO policies and restricted fail-open alert evidence.
-- Added strict authenticated installation registration and idempotent daily
-  reports with server-observed IP history, bounded passive DNS states, rejection
-  counters, and demo aggregate isolation on the central collector.
-- Added independent bounded pagination and validated filters for installations
-  and collector service tokens, SQL aggregate summaries, stable ordering, and
-  permission-gated IP/DNS details without exposing token hashes or raw reports.
-- Added million-row query/memory regression coverage plus isolated database
-  backup/restore, schema-migration, interrupted-update, Authelia bypass, and
-  manual/scheduled integrity integration checks.
+- Shared connections for CryptoCurrencyAPI, Volet, PayKassa and Stripe, with
+  encrypted versioned credentials and separate currency settings. Providers
+  are counted once. PAW supports shared profile setup and read-only checks.
+  Native PAW payments and automated CCAPI withdrawals follow in 1.0.9.
+- Stripe Checkout through the official SDK, with signed webhook verification
+  and checks against the original invoice, amount and currency.
+- Network-specific token balances discovered from the CCAPI catalog, separate
+  USDT currencies per network, and separate collection and payout source settings.
+- Saved menu pins per account, a local QR code and payment status polling, gateway
+  filters, and a structured manual operation confirmation form.
+- Per-account failed login thresholds and a transactional idempotency registry
+  for financial forms and API requests.
 
 ### Changed
 
-- Removed built-in remote backup transport, restic dependency and storage/key
-  settings. External operator tools own replication; local backups and drills remain.
-- Unified Configurator text under configurator.* keys in the shared JSON language
-  catalogs, including update messages and language selection before DB installation.
+- Remove retired ePayCore catalog entries and standalone legacy CCAPI adapters.
+- Redesign the payment page.
+- Use PHP 8.4.27 in the application image. The
+  [release notes](https://github.com/0x241/h-script/releases/tag/v1.0.8)
+  report that this update addresses two critical vulnerabilities. No
+  independent scan was performed for this changelog.
+- Bundle fonts and icons locally and remove unconditional third-party CSP
+  permissions.
+- Use exact decimal money, immutable fee and invoice snapshots, and atomic
+  financial writes with concurrency, replay and failure recovery coverage.
 
-- Bound recovery notification delivery to five seconds, preserve scheduler
-  retries after failed cycles, and return nonzero for failed one-shot jobs.
-- Run restore drills with prefix-scoped database accounts without access to the
-  system database; reject failed database creation/cleanup explicitly. Default
-  recovery scheduling is hourly, below the default collector/token RPO.
-- Add recovery notification, one-shot/scheduler and limited-account restore
-  regressions to the release gates.
+### Historical implementation and test notes
 
-- Accept the existing paused service-token state during restore/reconciliation.
+The 1.0.8 tag retained the 1.0.7 changelog. The following notes first appeared
+in the 1.0.9 changelog and describe code and tests already present in 1.0.8.
+The commands refer to the historical test environment. Individual staging
+runs and their results remain unassigned.
 
-- Reject code-only recovery after entering a schema-changing migration, including
-  partially committed DDL that has not advanced the recorded schema version.
-- Record the installed source application version in SQL backup manifests under
-  the update lock, instead of the version of the new running updater/image.
-- Fail reconciliation with nonzero exit and bounded JSON on DB connection errors;
-  do not interpret unavailable financial/queue queries as zero violations.
-- Added an explicit external-engine target to the existing shared-hosting CLI,
-  allowing a separately verified target release to upgrade a strict format-1
-  installation without replacing its old parser manually or bypassing lifecycle.
-- Publication retries preserve original signed release bytes after scan expiry
-  and rescan the original source, archive and image digest when needed. Recovery
-  validates public-branch ancestry explicitly, including shallow runner clones.
-
-- Fixed mixed root/PHP-FPM ownership and concurrent NDJSON rotation, made failed
-  readiness queries explicitly unknown, measured cron freshness from successful
-  completion only, and bounded readiness notifier execution with a timeout.
-- Documented the schema `1.0.0` to `1.0.1` telemetry migration, verified backup
-  and isolated restore workflow, Docker/shared-hosting update recovery, central
-  ingestion flags, collector API routes, and machine-route Authelia bypasses.
-- Kept public traffic online after a compatible code-only Docker image change;
-  the Configurator still exposes the pending lifecycle health check and records
-  the new CMS version after it succeeds.
-- Made the Docker “Update and complete” action resume its compatible unfinished
-  run instead of failing while trying to create a duplicate run.
-- Allowed the central collector to complete an update while the public
-  `h-script.com` installation is in demo mode; malformed and unauthorized
-  telemetry remains an ingestion concern rather than a lifecycle gate.
-- Added responsive, dependency-free H-Script pages for unknown routes, active
-  maintenance, and update states that genuinely require a traffic gate, with
-  Russian/English switching and the shared product logo and copyright.
-
-### Ручной cron и частота телеметрии
+#### Ручной cron и частота телеметрии
 
 На `/admin/cron` кнопка ручного вызова выполняет задания, срок которых наступил.
 Нужны права администратора и действующий CSRF-сертификат; в demo запуск доступен
@@ -477,7 +358,7 @@ version-by-version history audit remains separate.
 хранилище, расписание и блокировка cron. Клиенты телеметрии фальшивые; база и
 сеть создаются отдельно. Эти тесты защищены тем же CLI/HTTP запретом, что и фейкер.
 
-### Фаза 2: реестр идемпотентности
+#### Фаза 2: реестр идемпотентности
 
 Миграция schema 1.0.4 и транзакционный реестр ключей/результатов требуют
 резервной копии перед обновлением.
@@ -493,7 +374,7 @@ sh www/h-script-3/tests/idempotency_isolated.sh <candidate-image> mysql:8.4
 После установки сохраняйте `APP_AUTO_INSTALL=0`; обновления схемы выполняйте
 через явный шаг миграции после резервного копирования.
 
-### CryptoCurrencyAPI v3: native inputs
+#### CryptoCurrencyAPI v3: native inputs
 
 For **CCAB/CCAL/CCAD/CCAG/CCAH** (BTC/LTC/DASH/DOGE/BCH), set the ordinary SCI
 fields **Protocol version = 3** and **Version 3 API key**. The separate API fields
@@ -539,7 +420,7 @@ The existing matrix also supports MariaDB 10.11/11.4. Fixtures use disposable
 internal networks and fake provider transport. Test entry points deny HTTP and
 are excluded from production images; no live merchant API is called.
 
-### Decimal commissions, exchanges and balance storage
+#### Decimal commissions, exchanges and balance storage
 
 Commission calculation and shared balance mutations use `brick/math` through
 Composer. Commission rounding preserves the existing order: HALF_UP to six
@@ -789,8 +670,7 @@ H_SCRIPT_FINANCIAL_BROWSER_IMAGE=hscript-lifecycle-browser:local \
   sh www/h-script-3/tests/decimal_configuration_http_isolated.sh CANDIDATE_IMAGE mysql:8.4
 ```
 
-Decimal provider and public-statistics boundaries
-------------------------------------------------
+#### Decimal provider and public-statistics boundaries
 
 Provider requests carry plain decimal strings. New payouts preserve the reserved
 amount exactly: YooMoney and Volet/USD require cents; the supported legacy
@@ -846,10 +726,208 @@ with `python3 tests/fixtures/decimal_closure_oracle.py`; the schema 1 goldens ca
 from a previous installed image. Tests stay outside release artifacts and all
 PHP test entry points refuse HTTP execution.
 
-## [1.0.3] - 2026-09-10
+## [1.0.7] - 2026-09-30
+
+Application `1.0.7`, schema `1.0.2`. No new schema migration.
+The original security notes described a staging candidate. GitHub published
+the release on 2026-09-30.
+
+### Security
+
+- Inventory and CI gate for browser output bypasses; sanitize rich text, URLs,
+  email HTML, and gateway-controlled output at their rendering boundaries.
+- Add per-response CSP nonces and a surface-specific Report-Only policy with a
+  bounded, privacy-reduced violation collector. The legacy policy remains
+  enforced until staging observation and integration checks are complete.
+- Add a CI-checked route matrix and harden CSRF and authorization for session
+  mutations, account ownership, administrator role changes, cron, OAuth state,
+  and signed payment callbacks. The full negative route and gateway sandbox
+  matrix remains a staging acceptance task.
+- Require the current configurator password for password changes and confirm
+  the new password before saving. Initial password setup remains supported.
+
+## [1.0.6] - 2026-09-23
+
+Application `1.0.6`, schema `1.0.2`. No new schema migration.
 
 ### Added
 
+- Multilingual public URLs with self-canonical HTTPS links, reciprocal hreflang,
+  primary-language x-default and direct language links usable without JavaScript.
+  Private and technical routes retain their existing addresses.
+- A localized XML sitemap generated from installed languages, registered public
+  routes and published translated content, portable across domains and subfolders.
+- HTTP/cache, browser and isolated-installation SEO acceptance tests; configurable
+  HTTP concurrency for sequential staging diagnostics.
+
+### Fixed
+
+- Generate news slugs from each locale's translated title in canonical, hreflang,
+  sitemap and language links; normalize old article URLs with one permanent redirect.
+- Keep release component tests compatible with runtime images without npm source
+  metadata; derive synthetic upgrade versions from the tested application version.
+
+- Make public language selection deterministic from the locale URL, including
+  legacy redirects, pagination and encoded article slugs. Expired cached news
+  and untranslated editorial content no longer advertise invalid SEO alternates.
+- Correct shared public HTML structure and labels validated across the locale
+  acceptance matrix.
+
+## [1.0.5] - 2026-09-22
+
+Application `1.0.5`, schema `1.0.2`. The
+[release notes](https://github.com/0x241/h-script/releases/tag/v1.0.5)
+mention only the `1.0.1` → `1.0.2` migration. Installations on schema `1.0.0`,
+including `1.0.3`, require a verified backup and both migrations in
+`migrations/versioned/`, in order.
+
+1. `202609101200_telemetry_ingestion.php` — `1.0.0` → `1.0.1` for telemetry.
+2. `202609221200_domain_proof.php` — `1.0.1` → `1.0.2` for domain verification.
+
+The public `VERSION` file changed directly from `1.0.3` to `1.0.5` in
+[`dd365731`](https://github.com/0x241/h-script/commit/dd365731bb74a31f7eda650bff67ac0b5b0c5323).
+No GitHub tag or Release was found for `v1.0.4`. Publication through other
+channels is unverified.
+
+### Fixed
+
+- Separate installed CMS/database versions from deployed update targets in the
+  Configurator; a historical successful update no longer masks pending migration.
+  Identify expired, future-dated or invalid recovery evidence separately.
+- Continue integrity scans automatically in bounded authenticated browser batches,
+  serialize them with cron and restart stale cursors after a verified baseline
+  change. Stop automatic retries on authentication/network errors.
+
+- Harden SQL backup creation against existing-file truncation and symlink writes,
+  including gzip output. Restrict directories to `0700`, new files to `0600`,
+  and tighten existing Docker backup permissions at startup. Deny both backup
+  URLs and their resolved volume in Apache. Atomically publish recovery JSON
+  through exclusive private temporary files; reject linked metadata.
+
+- Staging now waits at a blocking manual `verify-staging` stage for the operator
+  to complete any Configurator update before read-only reconciliation. Older
+  pipeline image mismatches report why retrying the obsolete job is rejected.
+
+- Fixed native MySQL JSON values in the PHP streaming backup fallback: decode
+  their binary SQL literals as UTF-8 without changing BLOB data. Added a forced
+  PHP backup/PDO restore regression for JSON, Unicode, binary, NULL and decimals.
+
+- Share non-secret recovery policy between the Docker web updater and recovery
+  worker without exposing drill credentials. Run the recovery scheduler as the
+  application user so private backup/drill evidence remains readable by preflight.
+- Explain recovery-policy, backup/drill, freshness and queue blockers in the
+  Configurator. Reconciliation now reports failed check IDs safely in CI.
+
+### Added
+
+- Automatic HTTPS domain-control confirmation for nginx/CDN installations with
+  different inbound/outbound IPs: authenticated one-use challenges, 7-day expiry,
+  renewal and domain-change invalidation. Checks pin public DNS addresses, verify
+  TLS, forbid redirects/proxies, and bound response sizes/timeouts. DNS remains
+  diagnostic; fresh HTTPS proof is an alternative public-metric eligibility path,
+  not a financial-data trust label.
+- Add domain-proof/SSRF regressions, real-database pagination/verification tests
+  on the supported engines, and browser checks for private backup URLs/downloads.
+
+- Added operator incident/rotation/recovery runbooks and scoped collector consumer
+  emergency stop in the existing token CLI, with isolated rotation/revocation and
+  HTTP ingestion-stop tests. Disabled consumers cannot authenticate surviving tokens.
+
+- Started the operations release contract: explicit application/schema downgrade
+  rejection in the existing update path and a blocking CI component suite that
+  runs installed application code at the exact candidate image digest.
+- Extended compatibility to a strict format-2 runtime/browser and rollback
+  contract; added queue/secrets and production schema-update recovery preflight,
+  backup/drill freshness and verification of the local recovery bundle.
+- Added isolated exact-image updater/migration CI tests on MySQL 8.4 and MariaDB
+  10.11/11.4, digest-pinned staging and a read-only pre-promotion image guard.
+- Added a read-only post-upgrade reconciliation CLI and staging promotion gate,
+  reusing recovery invariants and checking migration metadata, queue and cron/
+  telemetry freshness. Added separate pinned Chromium/Firefox/WebKit CI scenarios
+  and integrated production preflight tests with real Redis, local SQL/runtime
+  restore drills against disposable databases.
+
+- Added fail-closed Composer/npm and source/shared/image supply-chain gates,
+  reviewed expiring exceptions, immutable SemVer digest preflight, synthetic
+  secret boundary tests and permanently retained signed release evidence.
+- Added bounded structured NDJSON logs, low-cardinality metrics, trusted-proxy
+  correlation propagation across HTTP/HTMX/API, queue, cron, telemetry and
+  gateways, operator-only health/readiness checks, and suppressed runbook-linked
+  fail-open alerts.
+- Added scheduled disaster-recovery bundles on top of the existing verified SQL
+  backup/restore services: strict runtime allowlists and checksums, local
+  retention in backup/, isolated restore drills,
+  environment-owned RPO/RTO policies and restricted fail-open alert evidence.
+- Added strict authenticated installation registration and idempotent daily
+  reports with server-observed IP history, bounded passive DNS states, rejection
+  counters, and demo aggregate isolation on the central collector.
+- Added independent bounded pagination and validated filters for installations
+  and collector service tokens, SQL aggregate summaries, stable ordering, and
+  permission-gated IP/DNS details without exposing token hashes or raw reports.
+- Added million-row query/memory regression coverage plus isolated database
+  backup/restore, schema-migration, interrupted-update, Authelia bypass, and
+  manual/scheduled integrity integration checks.
+
+### Changed
+
+- Removed built-in remote backup transport, restic dependency and storage/key
+  settings. External operator tools own replication; local backups and drills remain.
+- Unified Configurator text under configurator.* keys in the shared JSON language
+  catalogs, including update messages and language selection before DB installation.
+
+- Bound recovery notification delivery to five seconds, preserve scheduler
+  retries after failed cycles, and return nonzero for failed one-shot jobs.
+- Run restore drills with prefix-scoped database accounts without access to the
+  system database; reject failed database creation/cleanup explicitly. Default
+  recovery scheduling is hourly, below the default collector/token RPO.
+- Add recovery notification, one-shot/scheduler and limited-account restore
+  regressions to the release gates.
+
+- Accept the existing paused service-token state during restore/reconciliation.
+
+- Reject code-only recovery after entering a schema-changing migration, including
+  partially committed DDL that has not advanced the recorded schema version.
+- Record the installed source application version in SQL backup manifests under
+  the update lock, instead of the version of the new running updater/image.
+- Fail reconciliation with nonzero exit and bounded JSON on DB connection errors;
+  do not interpret unavailable financial/queue queries as zero violations.
+- Added an explicit external-engine target to the existing shared-hosting CLI,
+  allowing a separately verified target release to upgrade a strict format-1
+  installation without replacing its old parser manually or bypassing lifecycle.
+- Publication retries preserve original signed release bytes after scan expiry
+  and rescan the original source, archive and image digest when needed. Recovery
+  validates public-branch ancestry explicitly, including shallow runner clones.
+
+- Fixed mixed root/PHP-FPM ownership and concurrent NDJSON rotation, made failed
+  readiness queries explicitly unknown, measured cron freshness from successful
+  completion only, and bounded readiness notifier execution with a timeout.
+- Documented the schema `1.0.0` to `1.0.1` telemetry migration, verified backup
+  and isolated restore workflow, Docker/shared-hosting update recovery, central
+  ingestion flags, collector API routes, and machine-route Authelia bypasses.
+- Kept public traffic online after a compatible code-only Docker image change;
+  the Configurator still exposes the pending lifecycle health check and records
+  the new CMS version after it succeeds.
+- Made the Docker “Update and complete” action resume its compatible unfinished
+  run instead of failing while trying to create a duplicate run.
+- Allowed the central collector to complete an update while the public
+  `h-script.com` installation is in demo mode; malformed and unauthorized
+  telemetry remains an ingestion concern rather than a lifecycle gate.
+- Added responsive, dependency-free H-Script pages for unknown routes, active
+  maintenance, and update states that genuinely require a traffic gate, with
+  Russian/English switching and the shared product logo and copyright.
+
+## [1.0.3] - 2026-09-10
+
+Application `1.0.3`, schema `1.0.0`.
+
+### Added
+
+- Added Configurator SQL backups with SHA-256 verification, download and
+  deletion. Restore through the CLI into a separate database.
+- Added resumable CMS and database updates with compatibility checks, verified
+  backups before schema migrations, ordered migrations and post-update health
+  checks. Review local file conflicts and Twig customizations before updating.
+  Code-only rollback is blocked after a schema change.
 - Added a two-VPS deployment example where public Nginx and Authelia share the
   gateway VPS, while Nginx proxies H-Script over Tailscale with matching
   anchored, case-sensitive access-control rules for the Configurator and
@@ -866,9 +944,63 @@ PHP test entry points refuse HTTP execution.
   one-time generic e-mail notification.
 - Added an immutable file baseline generated inside each official Docker image
   and shared-hosting archive and replaced only after a verified update succeeds.
+
+### Changed
+
+- Kept legacy installations online while they record lifecycle metadata for the
+  first time; only a confirmed CMS or schema mismatch now blocks public traffic.
+- Kept Docker lifecycle markers readable by the unprivileged web process so
+  metadata onboarding cannot leave the public site behind a false update gate.
+- Restricted the default trusted-proxy list to IPv4/IPv6 loopback and stopped
+  Apache from treating an arbitrary client `X-Forwarded-Proto` header as HTTPS;
+  deployments behind a proxy must now declare its exact CIDR explicitly.
+- Replaced hard-coded example proxy addresses with an env-rendered Nginx
+  topology template and named H-Script/Authelia upstreams.
+- Excluded generated backup archives and manifests from Git and Docker build
+  contexts while keeping the access-denying `backup/.htaccess` in releases.
+
+### Removed
+
+- Removed the persistent Configurator installation section and the destructive
+  `APP_INSTALL_FORCE` path. Initial web/Docker setup now accepts only an empty
+  database. `APP_AUTO_INSTALL` is for initial installation only.
+
+## [1.0.2] - 2026-08-27
+
+### Added
+
 - Added configurable demo administrator credentials to the login page.
 - Added an explicit read-only translation interface for demo administrators;
   the existing server-side write restriction remains authoritative.
+
+### Changed
+
+- Centralized the application version in `VERSION` and used it for version
+  reporting and the HTTP user agent.
+- Disabled HTMX `eval` with `allowEval: false` for compatibility with stricter CSP.
+- Made public promotion require the previous `release/public` tip to match
+  GitHub `main`, reject duplicate trees, and support a human-readable
+  `PUBLIC_RELEASE_TITLE` with the staging SHA retained in the commit body.
+
+### Fixed
+
+- Fixed Docker `APP_DEMO_MODE` detection so demo restrictions and login access
+  details are applied consistently when demo mode is enabled by environment.
+- Served `robots.txt` without starting a session.
+
+### Removed
+
+- Removed the inactive legacy `_a-ddos` browser-loop challenge. It was not
+  loaded by the application and did not provide request-rate or DDoS protection.
+
+## [1.0.1] - 2026-08-25
+
+The [release notes](https://github.com/0x241/h-script/releases/tag/v1.0.1)
+recommend verifying `SHA256SUMS` and the Sigstore bundle before installing
+the compiled shared-hosting archive.
+
+### Added
+
 - Added dynamic `robots.txt` and `sitemap.xml`, canonical and social metadata,
   structured data, and indexable-route metadata based on the configured
   application URL.
@@ -879,6 +1011,49 @@ PHP test entry points refuse HTTP execution.
   migration for persisted review authors.
 - Added initial-setup guidance in administration and production database-backup
   guidance in the configurator update flow.
+- Added idempotent GitHub Release publication and a guarded recovery job that
+  reproducibly rebuilds an archive without moving an immutable release tag or
+  requiring cross-pipeline artifact access.
+
+### Changed
+
+- Improved the public home page with Russian numeric inflection for platform
+  and gateway counters, a multi-partner card grid, consistent source-link
+  blocks, and cross-browser navigation spacing.
+- Embedded the GitHub Release publisher in `.gitlab-ci.yml` and made public
+  source promotion reject tracked `.gitlab/` directories, keeping GitLab CI
+  helper paths out of the clean GitHub history.
+- Made configurator version reporting use the detected database/application
+  state consistently on both the main and update pages.
+
+### Fixed
+
+- Masked the recovery security-answer field by default and added an accessible
+  eye control for showing and hiding password and answer values.
+- Restored calendar day-type options and documented the accepted date format in
+  review, calendar-day, and news administration forms.
+- Fixed Safari layout differences in the public header and contacts page,
+  including the theme/action divider and navigation spacing.
+- Fixed GitHub Release publication silently skipping its script because the
+  release container was started without attached standard input.
+
+## [1.0.0] - 2026-08-13
+
+The [first listed release](https://github.com/0x241/h-script/releases/tag/v1.0.0)
+included a compiled shared-hosting archive, `SHA256SUMS` and a Sigstore bundle.
+The tagged source includes Docker Compose, Twig templates, RU/EN translations,
+REST API v1, background jobs and installation telemetry. The `1.0.0` and
+`1.0.1` tags predate the root `VERSION` file.
+
+## Unassigned historical notes
+
+The `v1.0.0` changelog had only an Unreleased section. It included the entries
+below. They record earlier development, staging and migration work.
+The published tags establish the starting state but do not date each change.
+These instructions describe that historical environment.
+
+### Added
+
 - Added a GitLab-first release pipeline that builds and deploys one signed,
   scanned multi-architecture candidate, promotes its exact digest to Docker Hub
   and GHCR, and publishes a checksummed, signed shared-hosting archive.
@@ -963,34 +1138,9 @@ PHP test entry points refuse HTTP execution.
   fast-forward-only.
 - Added immutable release-tag synchronization from GitLab to GitHub before the
   shared-hosting GitHub Release is created.
-- Added idempotent GitHub Release publication and a guarded recovery job that
-  reproducibly rebuilds an archive without moving an immutable release tag or
-  requiring cross-pipeline artifact access.
 
 ### Changed
 
-- Kept legacy installations online while they record lifecycle metadata for the
-  first time; only a confirmed CMS or schema mismatch now blocks public traffic.
-- Kept Docker lifecycle markers readable by the unprivileged web process so
-  metadata onboarding cannot leave the public site behind a false update gate.
-- Restricted the default trusted-proxy list to IPv4/IPv6 loopback and stopped
-  Apache from treating an arbitrary client `X-Forwarded-Proto` header as HTTPS;
-  deployments behind a proxy must now declare its exact CIDR explicitly.
-- Replaced hard-coded example proxy addresses with an env-rendered Nginx
-  topology template and named H-Script/Authelia upstreams.
-- Excluded generated backup archives and manifests from Git and Docker build
-  contexts while keeping the access-denying `backup/.htaccess` in releases.
-- Improved the public home page with Russian numeric inflection for platform
-  and gateway counters, a multi-partner card grid, consistent source-link
-  blocks, and cross-browser navigation spacing.
-- Embedded the GitHub Release publisher in `.gitlab-ci.yml` and made public
-  source promotion reject tracked `.gitlab/` directories, keeping GitLab CI
-  helper paths out of the clean GitHub history.
-- Made public promotion require the previous `release/public` tip to match
-  GitHub `main`, reject duplicate trees, and support a human-readable
-  `PUBLIC_RELEASE_TITLE` with the staging SHA retained in the commit body.
-- Made configurator version reporting use the detected database/application
-  state consistently on both the main and update pages.
 - Reused a serialized persistent BuildKit builder for multi-platform staging
   candidates, isolated the stable PHP runtime from per-commit image metadata,
   and enabled cancellation of obsolete builds on newer pushes.
@@ -1202,17 +1352,6 @@ PHP test entry points refuse HTTP execution.
 
 ### Fixed
 
-- Fixed Docker `APP_DEMO_MODE` detection so demo restrictions and login access
-  details are applied consistently when demo mode is enabled by environment.
-- Masked the recovery security-answer field by default and added an accessible
-  eye control for showing and hiding password and answer values.
-- Restored calendar day-type options and documented the accepted date format in
-  review, calendar-day, and news administration forms.
-- Fixed Safari layout differences in the public header and contacts page,
-  including the theme/action divider and navigation spacing.
-- Fixed GitHub Release publication silently skipping its script because the
-  release container was started without attached standard input.
-
 - Fixed the cabinet sidebar balance card appearing whenever only one external
   payment system was enabled; it is now reserved for internal-currency mode.
 - Fixed shared-hosting package validation exiting with SIGPIPE after a
@@ -1297,11 +1436,6 @@ PHP test entry points refuse HTTP execution.
 
 ### Removed
 
-- Removed the persistent Configurator installation section and the destructive
-  `APP_INSTALL_FORCE` path. Initial web/Docker setup now accepts only an empty
-  database.
-- Removed the inactive legacy `_a-ddos` browser-loop challenge. It was not
-  loaded by the application and did not provide request-rate or DDoS protection.
 - Removed InvestorsStartPage authorization completely, including its route,
   settings, templates and translations.
 - Removed legacy reCAPTCHA v1, SMSPilot, the request-driven cron fallback,

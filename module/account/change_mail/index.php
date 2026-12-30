@@ -27,7 +27,7 @@ try
 		if (!$result)
 			View::showInfo('*Error');
 		if ($_cfg['Account_ChangeMailConfirm'])
-			View::showInfo('Saved', moduleToLink() . '?need_confirm');
+			View::showInfo('Saved', moduleToLink('confirm') . '?need_confirm');
 		View::showInfo('Completed', moduleToLink('account'));
 	}
 }

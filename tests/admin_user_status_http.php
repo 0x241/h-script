@@ -27,10 +27,10 @@ function requestPage(CurlHandle $client, string $path, ?array $post = null, int 
 }
 
 // Read the actual successful controls, including the one-time certificate and submit button.
-function readForm(CurlHandle $client, string $path, string $field = 'uMail'): array
+function readForm(CurlHandle $client, string $path, string $field = 'uMail', ?string $html = null): array
 {
     $doc = new DOMDocument();
-    $doc->loadHTML('<?xml encoding="UTF-8">' . requestPage($client, $path), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    $doc->loadHTML('<?xml encoding="UTF-8">' . ($html ?? requestPage($client, $path)), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
     $xpath = new DOMXPath($doc);
     $form = $xpath->query("//form[.//*[@name='$field']]")->item(0);
     statusCheck($form !== null, "Missing $field form at $path");
@@ -88,20 +88,61 @@ foreach (['ru' => 'd.m.Y H:i', 'en' => 'm/d/Y H:i'] as $lang => $format) {
     $db->insert('AddInfo', ['auID' => $memberId, 'aName' => $member, 'aGA' => $secret, 'aNeedReConfig' => 0]);
     $route = 'account?tab=security&label=A%2BB+C';
     $loginPath = '/login?url=' . rawurlencode($route);
-    [$form, $page] = readForm($client, $loginPath, 'Login');
-    statusCheck($form['URL'] === $route && $form['GA'] === '' && $form['Pass'] === ''
-        && $page->evaluate('string(//label[@for="login_frm_GA"])') === $text['auth.field.ga_code'], "Login controls $lang");
+    [$form] = readForm($client, $loginPath, 'Login');
+    statusCheck($form['URL'] === $route && !isset($form['GA']) && $form['Pass'] === '', "Login controls $lang");
     $credentials = ['Login' => $member, 'Pass' => $password, 'Remember' => '1'];
     requestPage($client, '/login', ['__Cert' => 'invalid'] + $credentials + $form, 403);
-    $retry = requestPage($client, '/login', $credentials + readForm($client, $loginPath, 'Login')[0]);
-    statusCheck(str_contains($retry, $text['auth.error.ga_wrong'])
-        && str_contains($retry, htmlspecialchars($route, ENT_QUOTES)), "Missing code keeps return route $lang");
-    statusCheck((int)$db->fetch1($db->select('Users', 'uBFC', 'uID=?d', [$memberId])) === 1, 'Only the submitted login counted');
+    $wrong = requestPage($client, '/login', ['Pass' => 'wrong', 'GA' => $ga->getCode($secret)] + $credentials + $form);
+    statusCheck(!str_contains($wrong, 'name="GA"') && str_contains($wrong, 'name="Pass"'), "Wrong password $lang");
+    $secondPath = '/login?step=2fa';
+    $guest = requestPage($client, $secondPath);
+    statusCheck(!str_contains($guest, 'name="GA"') && str_contains($guest, 'name="Pass"'), "Unbound code page $lang");
+    $begin = static function () use ($client, $credentials, $loginPath, $secondPath, $lang) {
+        requestPage($client, '/login', $credentials + readForm($client, $loginPath, 'Login')[0], 302);
+        statusCheck(curl_getinfo($client, CURLINFO_REDIRECT_URL) === "http://fixture.invalid$secondPath", "Second factor destination $lang");
+        return requestPage($client, $secondPath);
+    };
+    $challenge = $begin();
+    [$initial] = readForm($client, '/login', 'GA', $challenge);
+    $challenge = requestPage($client, $secondPath);
+    [$second] = readForm($client, '/login', 'GA', $challenge);
+    statusCheck($initial['__Cert'] !== $second['__Cert'], "Refresh issues a new certificate $lang");
+    statusCheck($second['GA'] === '' && !array_intersect(['Login', 'Pass', 'Remember', 'URL'], array_keys($second))
+        && str_contains($challenge, $text['account.ga.code']) && !str_contains($challenge, $password), "Code controls $lang");
+    $cancel = readForm($client, '/login', 'login_cancel_frm_btn', $challenge)[0];
+    requestPage($client, '/login', ['__Cert' => $second['__Cert']] + $cancel, 403);
+    requestPage($client, '/login', $cancel, 303);
+    $restart = '/login?step=restart';
+    statusCheck(curl_getinfo($client, CURLINFO_REDIRECT_URL) === "http://fixture.invalid$restart", "Cancel redirect $lang");
+    foreach (['cancel','reload'] as $event) {
+        $cancelled = requestPage($client, $restart);
+        statusCheck(readForm($client, $restart, 'Login', $cancelled)[0]['URL'] === $route &&
+            !str_contains($cancelled, 'name="GA"'), "Cancel $event $lang");
+    }
+    requestPage($client, '/login', $second, 403);
+    requestPage($client, '/login', $initial, 403);
+    statusCheck(!str_contains(requestPage($client, $secondPath), 'name="GA"'), "Cancelled form refreshed $lang");
+    $second = readForm($client, '/login', 'GA', $begin())[0];
+    statusCheck((int)$db->fetch1($db->select('Users', 'uBFC', 'uID=?d', [$memberId])) === 1, 'Only wrong password counted');
+    requestPage($client, '/login', ['__Cert' => 'invalid'] + $second, 403);
+    $retryPage = static function (array $posted) use ($client, $secondPath, $text, $lang): string {
+        requestPage($client, '/login', $posted, 303);
+        statusCheck(curl_getinfo($client, CURLINFO_REDIRECT_URL) === "http://fixture.invalid$secondPath", "Retry GET destination $lang");
+        $first = requestPage($client, $secondPath);
+        $again = requestPage($client, $secondPath);
+        foreach ([$first, $again] as $html) {
+            statusCheck(str_contains($html, $text['auth.error.ga_wrong'])
+                && !str_contains($html, 'name="Pass"') && readForm($client, $secondPath, 'GA', $html)[0]['GA'] === '',
+                "Retry reload lost error or retained code $lang");
+        }
+        return $again;
+    };
+    $padded = $retryPage(['GA' => ' ' . $ga->getCode($secret)] + $second);
+    statusCheck((int)$db->fetch1($db->select('Users', 'uBFC', 'uID=?d', [$memberId])) === 2, "Reload charged retry $lang");
+    requestPage($client, '/login', $second, 403);
+    $form = readForm($client, '/login', 'GA', $padded)[0];
     $code = $ga->getCode($secret);
-    $padded = requestPage($client, '/login', ['GA' => " $code"] + $credentials + readForm($client, $loginPath, 'Login')[0]);
-    statusCheck(str_contains($padded, $text['auth.error.ga_wrong']), "Padded code accepted $lang");
-    $form = readForm($client, $loginPath, 'Login')[0];
-    requestPage($client, '/login', ['GA' => $code] + $credentials + $form, 302);
+    requestPage($client, '/login', ['GA' => $code, 'URL' => 'other', 'Remember' => '0', 'Login' => $login] + $form, 302);
     statusCheck(curl_getinfo($client, CURLINFO_REDIRECT_URL) === "http://fixture.invalid/$route", "Login destination $lang");
     $sessions = array_values(array_filter(curl_getinfo($client, CURLINFO_COOKIELIST),
         static fn(string $cookie): bool => str_contains($cookie, "\tsess\t")));
@@ -115,7 +156,7 @@ foreach (['ru' => 'd.m.Y H:i', 'en' => 'm/d/Y H:i'] as $lang => $format) {
     requestPage($client, $loginPath, null, 302);
     statusCheck(curl_getinfo($client, CURLINFO_REDIRECT_URL) === "http://fixture.invalid/$route", "Signed-in destination $lang");
     curl_setopt($client, CURLOPT_COOKIELIST, 'ALL');
-    $replay = requestPage($client, '/login', ['GA' => $code] + $credentials + readForm($client, $loginPath, 'Login')[0]);
+    $replay = $retryPage(['GA' => $code] + readForm($client, '/login', 'GA', $begin())[0]);
     statusCheck(str_contains($replay, $text['auth.error.ga_wrong']), "Code reused with a new form certificate and session $lang");
     statusCheck((int)$db->fetch1($db->select('Users', 'uBFC', 'uID=?d', [$memberId])) === 1, "Replay counter $lang");
 

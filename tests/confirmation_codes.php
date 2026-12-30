@@ -235,6 +235,11 @@ foreach (['ru' => 'BFLOGIN', 'en' => 'SECLOGIN'] as $lang => $operation)
 		&& $params['channel'] === 'email' && $params['url'] === 'cabinet' && $params['remember'], 'Login history changed');
 }
 
+foreach (['BFLOGIN'=>'login', 'SECLOGIN'=>'login', 'REG'=>'register', 'RSTPASS'=>'recovery'] as $operation => $back) {
+	$_SESSION = [];
+	confirmationCodeAssert(opConfirmPrepare(7, $operation) && $_SESSION['_confirm_back'] === $back
+		&& !isset($_SESSION['nuid']) && !isset($_SESSION['_confirm_sms']), 'Guest email navigation changed permissions');
+}
 putenv('APP_ENV=local');
 putenv('APP_DOMAIN=hs.local');
 putenv('APP_PORT');
@@ -250,6 +255,7 @@ $_cfg['Sec_HTTPSMode'] = 1;
 confirmationCodeAssert(opConfirmUrl() === 'https://hs.local/confirm', 'Forced HTTPS ignored');
 putenv('APP_DOMAIN');
 confirmationCodeAssert((bool)opConfirmPrepareSMS(7, 'REG', [], 'account/register'), 'SMS was not queued');
+confirmationCodeAssert(!isset($_SESSION['_confirm_back']), 'SMS inherited a guest email destination');
 $job = end($db->rows['Jobs']);
 $sms = json_decode($job['jPayload'], true, 512, JSON_THROW_ON_ERROR);
 $history = end($db->rows['Hist']);

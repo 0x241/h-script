@@ -51,6 +51,8 @@ final class LoginGaTestDb extends Connection
 	public function fetch1Row($query): ?array
 	{
 		$login = (string)($query['params'][0] ?? '');
+		if ($query['where'] === 'uID=?d')
+			return array_column($this->users, null, 'uID')[(int)$login] ?? null;
 		return $this->users[$login] ?? null;
 	}
 
@@ -166,6 +168,77 @@ $result = opLoginPrepare('normal-user', 'wrong-pass');
 $assert($result === 'login_not_found', 'Normal user wrong password must fail; got: ' . var_export($result, true));
 $assert($db->users['normal-user']['uBFC'] === 1, 'Normal user failure must increment uBFC');
 $assert($db->counts === $counts, 'Password-only login touched GA limits');
+
+// The web flow defers only the second factor. Keep the original combined contract above.
+$users = $db->users;
+$db = new LoginGaTestDb();
+$db->users = $users;
+$db->users['victim-ga']['uBFC'] = 0;
+$assert(opLoginPrepare('normal-user', $password, deferGa: true) === 7, 'Password-only login started a challenge');
+$assert(opLoginPrepare('victim-ga', 'wrong', deferGa: true) === 'login_not_found', 'Wrong password started a challenge');
+$pending = opLoginPrepare('victim-ga', $password, deferGa: true);
+$assert(is_array($pending) && $pending['uid'] === 42 && !isset($_SESSION['_uid']), 'Password alone signed in');
+$assert(opReadUser(42)['uBFC'] === 1, 'Starting a challenge changed the failure count');
+foreach ([$password, $passwordHash, $secret] as $private)
+	$assert(!str_contains(serialize($pending), $private), 'Challenge retained credentials');
+$now = $pending['expires'] - 300;
+$code = $ga->getCode($secret, intdiv($now, 30));
+$route = 'account?tab=security&label=A%2BB+C';
+$_SESSION['_login_ga'] = $pending + ['url' => $route];
+$_SESSION['_cert']['login_ga_frm'] = ['code'];
+$_SESSION['_cert']['login_cancel_frm'] = ['cancel'];
+$assert(loginGaPage($now) === [$route, true, ''], 'Valid step lost destination');
+$assert(loginGaPage($pending['expires']) === [$route, false, 'ga_expired'], 'Expired GET lost destination');
+$assert(!isset($_SESSION['_login_ga']) && !isset($_SESSION['_cert']['login_ga_frm'])
+	&& !isset($_SESSION['_cert']['login_cancel_frm']), 'Expired GET retained form state');
+$assert(loginGaPage($pending['expires'] + 1) === [$route, false, 'ga_expired'], 'Reload lost expired destination');
+$assert(loginGaPage($pending['expires'] + 2, true) === [$route, false, 'ga_expired'], 'Language switch lost expired destination');
+$assert(loginGaPage($pending['expires'] + 300) === ['', false, 'ga_expired'], 'Reload extended the navigation hint');
+foreach (['', 'ga_expired', 'login_not_found'] as $reason) {
+	$_SESSION['_login_ga'] = $pending;
+	loginGaRestart($route, $reason, $now);
+	$assert(!isset($_SESSION['_login_ga']) && !isset($_SESSION['_uid']), 'Restart retained authorization');
+	$assert(loginGaPage($now + 1, true) === [$route, false, $reason], 'Restart lost route');
+	$assert(loginGaPage($now + 2, true) === [$route, false, $reason], 'Restart reload lost route');
+	$assert(loginFinishGa($code, $now) === 'ga_expired', 'Navigation hint completed login');
+}
+$_SESSION['_login_ga'] = $pending + ['url' => 'https://other.invalid/'];
+$assert(loginGaPage($pending['expires']) === ['', false, 'ga_expired'], 'Expired step used an external URL');
+$_SESSION['_login_ga'] = ['ip' => '192.0.2.7', 'url' => $route] + $pending;
+$assert(loginGaPage($now) === ['', false, 'ga_expired'], 'Changed source received previous destination');
+$_SESSION['_login_ga'] = $pending;
+$assert(loginFinishGa($code, $pending['expires']) === 'ga_expired' && !isset($_SESSION['_login_ga']), 'Expired challenge retained');
+$_SESSION['_login_ga'] = $pending;
+$_SESSION['_login_ga']['ip'] = '192.0.2.7';
+$assert(loginFinishGa($code, $now) === 'ga_expired' && !isset($_SESSION['_login_ga']), 'Changed source retained password step');
+$_SESSION['_login_ga'] = $pending;
+$db->users['victim-ga']['aGA'] = null;
+$assert(loginFinishGa($code, $now) === 'ga_expired', 'Disabled factor left a live challenge');
+$db->users['victim-ga']['aGA'] = $secret;
+$_SESSION['_login_ga'] = $pending;
+$db->users['victim-ga']['uPass'] = 'changed';
+$assert(loginFinishGa($code, $now) === 'ga_expired', 'Password change left a live challenge');
+$db->users['victim-ga']['uPass'] = $passwordHash;
+$_SESSION['_login_ga'] = $pending;
+loginClearGa();
+$assert(loginFinishGa($code, $now) === 'ga_expired', 'Cancelled challenge accepted');
+$_SESSION['_login_ga'] = $pending;
+$counts = $db->counts;
+$assert(loginFinishGa('', $now) === 'GA_wrong' && opReadUser(42)['uBFC'] === 2, 'Empty code not counted once');
+$assert($counts === $db->counts, 'First code charged the password attempt twice');
+$assert($_SESSION['_login_ga']['expires'] === $pending['expires'], 'Retry extended the challenge');
+$assert(loginFinishGa($code, $now) === 42 && !isset($_SESSION['_login_ga']), 'Retry failed or left a challenge');
+foreach ($counts as $key => $minutes)
+	$assert($db->counts[$key][$pending['minute']] === $minutes[$pending['minute']] + 1, 'Retry not rate limited');
+$assert(loginFinishGa($code, $now) === 'ga_expired', 'Completed challenge accepted twice');
+$_SESSION['_login_ga'] = opLoginPrepare('victim-ga', $password, deferGa: true);
+$assert(loginFinishGa($code, $now) === 'GA_wrong' && opReadUser(42)['uBFC'] === 3, 'Code reused on a fresh challenge');
+// A new minute must check the shared limit even for the first code.
+$_SESSION['_login_ga'] = $pending;
+for ($i = 0; $i < 10; $i++)
+	LoginTotp::allowAttempt($db, 42, $_GS['client_ip'], $now + 120);
+$assert(loginFinishGa($ga->getCode($secret, intdiv($now + 120, 30)), $now + 120) === 'login_not_found'
+	&& opReadUser(42)['uBFC'] === 4 && !isset($_SESSION['_login_ga']), 'New minute ignored the account limit');
 
 // Fixed synthetic step with a leading zero. Exercise both edges of the skew window.
 $now = 1710000090;

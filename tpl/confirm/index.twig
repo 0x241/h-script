@@ -44,7 +44,26 @@
 				<i class="fa-solid fa-shield-halved text-2xl" aria-hidden="true"></i>
 			</div>
 			<h1 class="mb-2 text-2xl font-bold text-brand dark:text-white">{{ _t({"key": 'confirm.heading', "default": 'Подтверждение'}) }}</h1>
-			<p class="text-sm text-textDim dark:text-gray-400">{{ _t({"key": 'confirm.text', "default": 'Мы отправили код безопасности на ваш адрес электронной почты или телефон.'}) }}</p>
+			{% if not isset(_GET.done) %}
+				{% set reason = confirm_context ?: _SESSION._confirm_back %}
+				<p class="text-sm text-textDim dark:text-gray-400">
+					{% if code_mode == 'short' and _SESSION._confirm_sms %}
+						{{ _t('confirm.hint_sms') }}
+					{% elseif reason == 'BFLOGIN' %}
+						{{ _t('confirm.hint_bflogin') }} {{ _t('confirm.hint_email') }}
+					{% elseif reason == 'SECLOGIN' %}
+						{{ _t('confirm.hint_seclogin') }} {{ _t('confirm.hint_email') }}
+					{% elseif reason == 'register' %}
+						{{ _t('confirm.hint_register') }}
+					{% elseif reason == 'recovery' %}
+						{{ _t('confirm.hint_recovery') }}
+					{% elseif reason == 'change_mail' %}
+						{{ _t('confirm.hint_change_mail') }}
+					{% else %}
+						{{ _t('confirm.hint_generic') }}
+					{% endif %}
+				</p>
+			{% endif %}
 		</div>
 
 		{% if isset(_GET.done) %}
@@ -52,12 +71,6 @@
 				<div class="text-lg font-bold">{{ _t({"key": 'confirm.done', "default": 'Операция завершена!'}) }}</div>
 			</div>
 		{% else %}
-			{% if isset(_GET.need_confirm_sms) %}
-				<div class="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-					<div class="font-bold">{{ _t({"key": 'confirm.not_done', "default": 'Операция НЕ завершена!'}) }}</div>
-					<div class="text-sm">{{ _t({"key": 'confirm.sms_text', "default": 'Для завершения операции введите код подтверждения, отправленный на ваш телефон.'}) }}</div>
-				</div>
-			{% endif %}
 			<form method="post" action="{{ _link('confirm', false, 0) }}" name="{{ confirm_form_name }}" class="space-y-8">
 					{{ _getFormSecurity({"form": confirm_form_name}) }}
 					<input name="CodeMode" value="{{ code_mode }}" type="hidden">
@@ -83,10 +96,25 @@
 					{% include "external/auth.captcha.twig" with {"auth_form_name": confirm_form_name, "auth_captcha": _cfg.Confirm_Captcha} %}
 					<button name="{{ confirm_form_name }}_btn" value="{{ _t({"key": 'confirm.submit', "default": 'Выполнить'}) }}" type="submit" class="w-full rounded-2xl bg-amber-500 p-4 text-lg font-bold text-white shadow-lg shadow-amber-500/30 transition hover:-translate-y-0.5 hover:bg-amber-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20 dark:bg-amber-500 dark:text-white dark:hover:bg-amber-600">{{ _t({"key": 'confirm.submit', "default": 'Подтвердить'}) }}</button>
 			</form>
-			<form method="post" action="{{ _link('confirm', false, 0) }}" class="mt-8 text-center text-sm text-textDim dark:text-gray-400">
-				{{ _getFormSecurity({"form": "resend"}) }}
-				{{ _t({"key": 'confirm.no_code', "default": 'Не пришел код?'}) }} <button name="resend_btnresend" value="1" type="submit" class="font-bold text-brand transition-colors hover:text-amber-600 dark:text-white dark:hover:text-amber-400">{{ _t({"key": 'confirm.resend', "default": 'Отправить заново'}) }}</button>
-			</form>
+			{% if confirm_can_resend %}
+				<form method="post" action="{{ _link('confirm', false, 0) }}" class="mt-8 text-center text-sm text-textDim dark:text-gray-400">
+					{{ _getFormSecurity({"form": "resend"}) }}
+					{{ _t({"key": 'confirm.no_code', "default": 'Не пришел код?'}) }} <button name="resend_btnresend" value="1" type="submit" class="font-bold text-brand transition-colors hover:text-amber-600 dark:text-white dark:hover:text-amber-400">{{ _t({"key": 'confirm.resend', "default": 'Отправить заново'}) }}</button>
+				</form>
+			{% else %}
+				<p class="mt-8 text-center text-sm text-textDim dark:text-gray-400">
+					{{ _t('confirm.no_code') }}
+					{% if reason == 'change_mail' %}
+						<a href="{{ _link('account/change_mail', false, 0) }}" class="font-bold underline">{{ _t('confirm.back_change_mail') }}</a>
+					{% elseif reason == 'register' %}
+						<a href="{{ _link('account/register', false, 0) }}" class="font-bold underline">{{ _t('confirm.back_register') }}</a>
+					{% elseif reason == 'recovery' %}
+						<a href="{{ _link('account/reset_pass', false, 0) }}" class="font-bold underline">{{ _t('confirm.back_recovery') }}</a>
+					{% else %}
+						<a href="{{ _link('account/login', false, 0) }}" class="font-bold underline">{{ _t('confirm.back_login') }}</a>
+					{% endif %}
+				</p>
+			{% endif %}
 		{% endif %}
 	</div>
 </main>

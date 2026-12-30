@@ -108,6 +108,14 @@ function opConfirmPrepare($uid, $oper, $params = array(), $module = '', $mail = 
 	if ($sent) {
 		unset($_SESSION['_confirm_sms']);
 		$_SESSION['_confirm_code_mode'] = 'long';
+		// Navigation hint only. A guest email challenge never grants resend rights.
+		unset($_SESSION['_login_notice']);
+		$_SESSION['_confirm_back'] = match ($oper) {
+			'CHGMAIL' => 'change_mail',
+			'REG' => 'register',
+			'RSTPASS' => 'recovery',
+			default => 'login',
+		};
 	}
 	return $sent;
 }
@@ -136,6 +144,7 @@ function opConfirmPrepareSMS($uid, $oper, $params = array(), $module = '', $tel 
 		'id' => (int)$id, 'uid' => (int)$uid, 'oper' => $oper, 'oid' => (int)($params['oid'] ?? 0),
 		'retry_only' => true,
 	];
+	unset($_SESSION['_confirm_back'], $_SESSION['_login_notice']);
 	$_SESSION['_confirm_code_mode'] = 'short';
 	useLib('sms');
 	$sent = smsPush($uid, $params['tel'], "Code: $code", '', false, 2);
@@ -220,6 +229,37 @@ function opConfirmConsumeOperation(string $code)
 	return $result === false ? 'code_not_found' : $result;
 }
 
+// A restored browser session may not have a channel hint. Use the latest
+// confirmation for the signed-in account, with the same checks for display and POST.
+function opConfirmPendingMail(int $uid, ?string &$invalidContext = null): ?array
+{
+	global $db, $_cfg, $_GS;
+	if ($uid < 1 || _uid() !== $uid || isset($_SESSION['_confirm_sms']))
+		return null;
+	$op = $db->fetch1Row($db->select('Hist', '*', 'huID=?d AND hOper=?', [$uid, 'CONFIRM'], 'hID desc', 1));
+	if (!$op || $op['hTag'] || (!empty($_cfg['Confirm_DifIP']) && $_GS['client_ip'] !== $op['hIP']))
+		return null;
+	$age = subStamps($op['hTS']);
+	if ($age < 0 || $age >= 10 * HS2_UNIX_MINUTE
+		|| (!empty($_cfg['Confirm_Expire']) && $age > $_cfg['Confirm_Expire'] * HS2_UNIX_MINUTE))
+		return null;
+	$params = strToArray($op['hParams']);
+	if (($params['channel'] ?? 'email') !== 'email' || !empty($params['tel'])
+		|| ($params['oper'] ?? '') === 'OPER' || ($params['module'] ?? '') === 'balance/oper'
+		|| empty($params['module']) || empty($params['oper']) || (int)($params['count'] ?? 0) >= 3)
+		return null;
+	if ($params['oper'] === 'CHGMAIL' || $params['module'] === 'account/change_mail')
+	{
+		$invalidContext = 'change_mail';
+		useLib('account/change_mail');
+		if ($params['module'] !== 'account/change_mail' || $params['oper'] !== 'CHGMAIL'
+			|| ($params['mname'] ?? '') !== 'changemail'
+			|| !opChangeMailAuthorizedUser($uid, $params['mail'] ?? null, $params['proof'] ?? null))
+			return null;
+	}
+	return $op;
+}
+
 function opConfirmResend($uid)
 {
 	View::showInfo(...opConfirmResendResult($uid));
@@ -231,14 +271,14 @@ function opConfirmResendResult($uid): array
 	$sms = $_SESSION['_confirm_sms'] ?? null;
 	$op = $sms
 		? $db->fetch1Row($db->select('Hist', '*', 'hID=?d and huID=?d and hOper=?', [$sms['id'], $uid, 'CONFIRM']))
-		: $db->fetch1Row($db->select('Hist', '*', 'huID=? and hOper=?', array($uid, 'CONFIRM'), 'hID desc', 1));
+		: opConfirmPendingMail((int)$uid);
 	if (!$op)
 		return ['*Denied'];
 	$t = subStamps($op['hTS']);
 	$a = strToArray($op['hParams']);
 	$channel = $a['channel'] ?? '';
 	if (!in_array($channel, array('email', 'sms'), true))
-		$channel = !empty($a['tel']) || _SESSION('_confirm_code_mode') === 'short' ? 'sms' : 'email';
+		$channel = $sms || !empty($a['tel']) ? 'sms' : 'email';
 	if (($sms || $channel === 'sms') && (!opConfirmSmsMatches($op, $a)
 		|| (!empty($_cfg['Confirm_DifIP']) && $_GS['client_ip'] != $op['hIP'])))
 		return ['*Denied'];

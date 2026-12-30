@@ -5,7 +5,7 @@ use HScript\Template\View;
 require_once('module/auth.php');
 
 $sms = $_SESSION['_confirm_sms'] ?? null;
-$uid = _uid() ?: ($sms['uid'] ?? _SESSION('nuid'));
+$uid = _uid() ?: ($sms['uid'] ?? 0);
 
 try
 {
@@ -80,8 +80,10 @@ try
 		}
 		// Some handlers redirect. Release only the challenge that was just consumed.
 		opConfirmReleaseSms($id);
-		if (!isset($_SESSION['_confirm_sms']))
+		if (!isset($_SESSION['_confirm_sms'])) {
 			unset($_SESSION['_confirm_code_mode']);
+			unset($_SESSION['_confirm_back'], $_SESSION['_login_notice']);
+		}
 		if ($registration) {
 			if (!empty($_cfg['Account_RegLogin'])) {
 				useLib('account/login');
@@ -99,6 +101,23 @@ catch (FormAbortException $e)
 {
 }
 
+// Never infer an account from a code submitted to this form.
+$owner = _uid();
+$invalidContext = null;
+$mail = !$sms && $owner ? opConfirmPendingMail($owner, $invalidContext) : null;
+$canResend = $sms
+	? ($owner ? $owner === $sms['uid'] : $sms['oper'] === 'REG')
+	: $mail !== null;
+$kind = $mail ? (strToArray($mail['hParams'])['oper'] ?? '') : '';
+$context = match ($kind) {
+	'REG' => 'register',
+	'RSTPASS' => 'recovery',
+	'CHGMAIL' => 'change_mail',
+	'SECLOGIN', 'BFLOGIN' => $kind,
+	default => $invalidContext ?? $_SESSION['_login_notice'] ?? $_SESSION['_confirm_back'] ?? '',
+};
+View::setPage('confirm_can_resend', $canResend, 0);
+View::setPage('confirm_context', $context, 0);
 View::showPage();
 
 ?>

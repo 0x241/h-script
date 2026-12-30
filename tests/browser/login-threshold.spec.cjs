@@ -1,13 +1,13 @@
 const { test, expect } = require('@playwright/test');
 const password = 'synthetic-login-policy-password';
-const login = async (page, name, pass = password, successful = true) => {
+const login = async (page, name, pass = password, expectedUrl = /\/cabinet(?:\?|$)/) => {
   await page.context().clearCookies();
   await page.goto('/login');
   const form = page.locator('form[name="login_frm"]');
   await form.locator('[name="Login"]').fill(name);
   await form.locator('[name="Pass"]').fill(pass);
   await form.locator('button[type="submit"]').click();
-  await expect(page).toHaveURL(successful ? /\/cabinet(?:\?|$)/ : /\/login(?:\?|$)/);
+  await expect(page).toHaveURL(expectedUrl);
 };
 const fields = async (form) => form.evaluate(element => Object.fromEntries(new FormData(element)));
 const ownerForm = page => page.locator('form:has(input[name="aFailedLoginThreshold"])').first();
@@ -53,12 +53,12 @@ test('owner settings enforce range, inheritance, CSRF and account ownership, and
   const attackContext = await browser.newContext();
   try {
     const attacker = await attackContext.newPage();
-    await login(attacker, 'policy-user', 'wrong-password', false);
-    await login(attacker, 'policy-user', 'wrong-password', false);
+    await login(attacker, 'policy-user', 'wrong-password', /\/login(?:\?|$)/);
+    await login(attacker, 'policy-user', 'wrong-password', /\/login(?:\?|$)/);
     expect((await saveOwner(page, '2')).status()).toBe(302);
-    await login(attacker, 'policy-user', password, false);
-    await expect(attacker).toHaveURL(/\/login\?brute_force/);
-    await expect(attacker.locator('body')).toContainText('confirm');
+    await login(attacker, 'policy-user', password, /\/confirm\?brute_force$/);
+    await expect(attacker.locator('form[name="confirm_frm"] input[name="Code"]')).toBeVisible();
+    await expect(attacker.locator('input[name="Pass"]')).toHaveCount(0);
   } finally { await attackContext.close(); }
   // A signed-in account cannot gain access to an administrator's AddInfo controller.
   const unauthorized = await page.request.post('/admin/account/user/addinfo?id=5', { form: { auID: '5', aFailedLoginThreshold: '1' }, maxRedirects: 0 });
