@@ -149,6 +149,29 @@ try {
     $storage->write(['projectOrigin'=>$origin], true);
     $reject(static fn()=>$storage->write([],true), 'Never replace an existing key');
     $check(!HsIdTransport::matchesProject(), 'Incomplete configuration');
+    // Test the link separately from schema readiness. No database or network is needed.
+    $manual = $dir.'/manual.json';
+    putenv('HSID_CONFIG_FILE='.$manual);
+    try {
+        foreach (['https://id.h-script.com', 'https://identity.example.org:8443'] as $idOrigin) {
+            file_put_contents($manual, json_encode([
+                'origin'=>$idOrigin, 'endpoint'=>'https://api.example.org/v1/hs/dispatch',
+                'projectOrigin'=>$origin, 'clientId'=>'offline', 'secret'=>str_repeat('a', 64),
+            ], JSON_THROW_ON_ERROR));
+            $check(HsIdTransport::matchesProject(), 'Manual project configuration');
+            $context->setValue(null, []);
+            hsIdPanel('admin');
+            $link = $context->getValue()['hsid_installations'] ?? '';
+            $check($link === $idOrigin.'/installations', 'Use the ID browser origin for My sites');
+            foreach ([[], ['demo'=>true], ['hsid_reserved'=>true], ['hsid_unavailable'=>true], ['hsid_pair'=>true]] as $flags) {
+                $html = $twig->render('hsid/admin.twig', $flags + ['hsid_installations'=>$link]);
+                $check(str_contains($html, 'href="'.$link.'"') === !$flags, 'Only show My sites on writable settings');
+            }
+        }
+    } finally {
+        putenv('HSID_CONFIG_FILE');
+        if (is_file($manual)) unlink($manual);
+    }
     $check(hsIdPasswordlessCompatible(['Account_RegMode'=>2]), 'Local referral rules can be retained');
     foreach (['SMS_REG','Account_RegConfirm','Sec_MinSQA','Const_NoLogins','Account_PassRegx'] as $option) {
         $check(!hsIdPasswordlessCompatible(['Account_RegMode'=>1,$option=>1]), 'Incompatible policy '.$option);

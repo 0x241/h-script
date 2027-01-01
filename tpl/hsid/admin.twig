@@ -66,7 +66,12 @@
       </label>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-4 p-6">
-      <p class="text-sm text-gray-500 dark:text-gray-400">{{ _t({"key": 'hsid.admin.admin_local'}) }}</p>
+      <div class="max-w-xl text-sm text-gray-500 dark:text-gray-400">
+        <p>{{ _t({"key": 'hsid.admin.admin_local'}) }}</p>
+        {% if not readonly and hsid_installations %}
+          <a href="{{ hsid_installations }}" target="_blank" rel="noopener noreferrer" hx-boost="false" class="mt-2 inline-block font-bold text-blue-600 underline dark:text-blue-400">{{ _t({"key": 'hsid.admin.sites'}) }}</a>
+        {% endif %}
+      </div>
       {% if not readonly %}<button id="hsid-save" type="submit" class="rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:opacity-90 dark:bg-white dark:text-brand">{{ _t({"key": 'hsid.admin.save'}) }}</button>{% endif %}
     </div>
     </fieldset>

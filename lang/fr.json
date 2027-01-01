@@ -20,7 +20,7 @@
     "configurator.hub.owner_copy": "Copier la réponse",
     "configurator.hub.owner_return": "Revenez à l’onglet Hub d’origine, collez la réponse et confirmez la propriété.",
     "configurator.hub.title": "Paramètres Hub",
-    "configurator.hub.hsid_hint": "Un administrateur de niveau 99 peut activer la connexion via H-Script ID dans les paramètres des comptes.",
+    "configurator.hub.hsid_hint": "Un administrateur de niveau 99 peut activer la connexion des utilisateurs via H-Script ID dans les paramètres des comptes. La télémétrie se configure séparément.",
     "configurator.hub.hsid_settings": "Configurer H-Script ID",
     "configurator.hub.open_hub": "Ouvrir Hub",
     "configurator.hub.telemetry": "Télémétrie",
