@@ -92,6 +92,7 @@ function hsIdAdminPanel(PDO $pdo): void
             return;
         }
         if (!HsIdTransport::matchesProject()) throw new RuntimeException();
+        View::setPage('hsid_installations', hsIdOrigin().'/installations', 0);
         [$ready] = hsIdSchema($pdo, false);
         if (!$ready) {
             // A manually provisioned credential may predate the optional tables.

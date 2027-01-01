@@ -20,7 +20,7 @@
     "configurator.hub.owner_copy": "Antwort kopieren",
     "configurator.hub.owner_return": "Fügen Sie die Antwort im ursprünglichen Hub-Tab ein und bestätigen Sie die Inhaberschaft.",
     "configurator.hub.title": "Hub-Einstellungen",
-    "configurator.hub.hsid_hint": "Ein Administrator der Stufe 99 kann die Anmeldung über H-Script ID in den Kontoeinstellungen aktivieren.",
+    "configurator.hub.hsid_hint": "Ein Administrator der Stufe 99 kann in den Kontoeinstellungen die Anmeldung mit H-Script ID für Benutzer aktivieren. Die Telemetrie wird separat eingerichtet.",
     "configurator.hub.hsid_settings": "H-Script ID einrichten",
     "configurator.hub.open_hub": "Hub öffnen",
     "configurator.hub.telemetry": "Telemetrie",
